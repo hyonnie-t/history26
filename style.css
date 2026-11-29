@@ -2679,6 +2679,15 @@ body.perf-modal-open{overflow:hidden;}
 #panelGrades .gt-todo{margin:0 0 var(--space-4); padding:var(--space-3); border-radius:var(--radius); background:var(--card); border:1px solid var(--line); box-shadow:var(--shadow);}
 #panelGrades .gt-todo .dash-hint{margin:0;}
 .gt-todo-label{margin:0 0 var(--space-2); font-size:.85rem; font-weight:700; color:var(--ink-soft);}
+/* v196 수행평가 점수 학년별 공개 띠 — 비공개는 호박색, 공개 중은 옥색. 단추 높이 32(btn-sm) */
+#panelGrades .gt-pshow{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--space-2) var(--space-3); margin:0 0 var(--space-4); padding:var(--space-3); border-radius:var(--radius); background:var(--amber-bg); border:1px solid var(--amber-border); color:var(--amber-text-deep); animation:gtPshowIn .2s ease-out;}
+#panelGrades .gt-pshow.is-on{background:#fff; border-color:var(--line); color:var(--ink);}
+.gt-pshow-text{display:flex; flex-direction:column; gap:var(--space-1); min-width:0;}
+.gt-pshow-sub{font-size:.85rem; color:var(--ink-soft);}
+#perfShowConfirm{margin:auto;} /* 전역 margin 초기화로 앱 안 창이 왼쪽 위에 붙던 것 — 이 창만 가운데로 */
+#perfShowConfirm .help-dialog-desc{word-break:keep-all;}
+@keyframes gtPshowIn{from{opacity:0; transform:translateY(4px);} to{opacity:1; transform:none;}}
+@media (prefers-reduced-motion: reduce){ #panelGrades .gt-pshow{animation:none;} }
 .gt-chips{display:flex; flex-wrap:wrap; gap:var(--space-2);}
 .gt-chip{display:inline-flex; align-items:center; gap:var(--space-1); min-height:40px; padding:0 var(--space-3); border-radius:999px; border:1px solid var(--line); background:#fff; font:inherit; font-size:.9rem; color:var(--ink); white-space:nowrap; cursor:pointer; transition:background-color .15s ease-out, transform .1s ease-out;}
 button.gt-chip:hover{background:var(--panel-alt);}
