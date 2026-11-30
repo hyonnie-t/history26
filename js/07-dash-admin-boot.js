@@ -1301,7 +1301,7 @@ function dashClearSession_(){
   DASH_ROLE = 'full'; dashApplyRole_(); // v195 — 강사 화면에서 나가면 탭·숨김을 되돌린다(다음 로그인은 enterDash가 다시 정함)
   ROWS = []; FEEDBACKS = []; CLASS_FEEDBACKS = []; QUESTIONS = []; MESSAGES = [];
   DASH_STUDENT_ORDER = []; openDetailSid = null; PP_RECENT = [];
-  PA_DATA = null; PERF_ADMIN_ROWS = []; PERF_MISSING_LAST = null; CK_ADMIN_CACHE = null; PERF_SHOW = {}; if($('perfShowCard')){ $('perfShowCard').style.display = 'none'; $('perfShowCard').innerHTML = ''; } // v175: 미응시자 명단도 비움 · v196 공개 상태·띠도
+  if(typeof perfWhyClear_ === 'function') perfWhyClear_(); /* v203 점수 근거 창 */ PA_DATA = null; PERF_ADMIN_ROWS = []; PERF_MISSING_LAST = null; CK_ADMIN_CACHE = null; PERF_SHOW = {}; if($('perfShowCard')){ $('perfShowCard').style.display = 'none'; $('perfShowCard').innerHTML = ''; } // v175: 미응시자 명단도 비움 · v196 공개 상태·띠도
   if(typeof ctAutoStop_ === 'function') ctAutoStop_();
   if(typeof tdStop_ === 'function') tdStop_();
   if(typeof helpDashStop_ === 'function') helpDashStop_(); // v177 — 도움 요청 읽기 멈춤·숫자·창 제목 지움
