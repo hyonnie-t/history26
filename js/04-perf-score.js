@@ -221,9 +221,10 @@ function perfOnceHtml_(){
     ? '<p class="perf-once-lead">새로 올라왔거나 점수가 바뀐 평가 <b>' + pend.length + '개</b>를 확인해 주세요.</p>'
     : '<p class="perf-once-lead">위 점수를 모두 보고 한 번만 눌러 주세요.</p>';
   if(PERF_ONCE.pick){
-    const n = all.filter(i => PERF_ONCE.sel[i]).length;
+    const list = targets; // 검토 2026-11-30: 새 평가 확인 때는 그 평가만 고른다(전에 알린 평가는 «다시 선택하기»에서)
+    const n = list.filter(i => PERF_ONCE.sel[i]).length;
     return '<p class="perf-once-lead"><b>이상 있는 평가</b>를 골라 주세요. 고르지 않은 ' + (PERF_ONCE.edit || pend.length === all.length ? '평가' : '새 평가') + '는 «이상 없음»으로 저장돼요.</p>'
-      + '<div class="perf-pick">' + all.map(i => '<label class="perf-pick-row"><input type="checkbox"' + (PERF_ONCE.sel[i] ? ' checked' : '') + ' onchange="perfOnceToggle_(' + i + ', this.checked)"> <span>' + escapeHtml(PERF_ITEMS[i].title) + ' <b>' + PERF_ITEMS[i].score + '</b>/' + PERF_ITEMS[i].max + '</span></label>').join('') + '</div>'
+      + '<div class="perf-pick">' + list.map(i => '<label class="perf-pick-row"><input type="checkbox"' + (PERF_ONCE.sel[i] ? ' checked' : '') + ' onchange="perfOnceToggle_(' + i + ', this.checked)"> <span>' + escapeHtml(PERF_ITEMS[i].title) + ' <b>' + PERF_ITEMS[i].score + '</b>/' + PERF_ITEMS[i].max + '</span></label>').join('') + '</div>'
       + '<button class="btn-go perf-btn-ok" id="perfOnceSend"' + (n ? '' : ' disabled') + ' onclick="perfOnceSubmit_(\'ask\')">' + (n ? n + '개 선생님께 알리기' : '평가를 골라 주세요') + '</button>'
       + '<button class="btn-logout" onclick="perfOncePick_(false)">돌아가기</button>';
   }
@@ -248,8 +249,8 @@ async function perfOnceSubmit_(mode){
   if(PREVIEW_MODE){ showToast('미리보기에서는 응답을 저장하지 않아요.'); return; }
   const all = perfSimpleIdx_(), pend = perfOncePending_();
   const base = PERF_ONCE.edit ? all : pend;
-  const picked = mode === 'ask' ? all.filter(i => PERF_ONCE.sel[i]) : [];
-  const targets = all.filter(i => base.includes(i) || picked.includes(i));
+  const picked = mode === 'ask' ? base.filter(i => PERF_ONCE.sel[i]) : [];
+  const targets = base.slice();
   if(!targets.length) return;
   const items = targets.map(i => ({ title: PERF_ITEMS[i].title, response: picked.includes(i) ? 'ask' : 'ok' }));
   const box = $('perfOnce');
