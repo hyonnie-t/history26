@@ -27,6 +27,7 @@ paths:
   | `js/08-dash-today.js` | (v134) 대시보드 «📅 오늘» 탭 — 시간표 앱 모듈 동적 import(탭을 열 때만). (v135) `?dash=` 딥링크·주소 동기화·시간표 앱으로 가는 링크(`tdOpenTimetable_`·`tdQuickAdd_`·`tdGoRecords_`) |
   | `js/09-dash-culture.js` | (v142) 대시보드 «🏺 문화사 팀» 탭 — 3학년 문화사(culture-dig) 팀 뽑기·결산. 로드 시점 코드 없음(선언만). 탭을 열 때 culture-dig `logic.js`를 script로 불러 `Logic.drawTeams/teamResults/parseNumbers`를 쓴다. 백엔드 `cultureTeamsSave`·`mode=cultureTeams`. v158: 제출 기록은 탭이 따로 읽음(`ctLoadRows_`, `game=` 필터·no-store, 탭 열 때·다시 읽기·30초 자동, 맨 위 «새로고침»도 부름), «✋ 팀 옮기기»(`ctMove_`). 시험 `tests/webapp-testing/culture_check.js` |
   | `js/10-dash-groups.js` | (v145) 대시보드 «👥 모둠·팀» 탭(v146부터 09 문화사 팀도 이 탭 안, `grSetSub_`로 고름) — 성적 균형 수업 모둠 미리보기·확정·칠판 보기. 로드 시점 코드는 `GR` 상태와 맨 끝 `bootScriptsReady_()` 한 줄뿐(v173, 마지막 classic script라서). 09의 `ctEsc_`를 쓴다. 계산은 백엔드 `groupAssign`, 조회 `mode=groups`, 확정 취소 `groupCancel`(v151) |
+  | `js/14-perf-why.js` | (v203) 교사 «📋 점수 근거 보기» 전체 화면 창(`perfWhyOpen_`·`pwRender_`·`perfWhyClear_`), `mode=perfDetailAdmin` 반 단위 조회. 07 바로 뒤·08 앞에 싣는다(로드 시점 코드는 상태 객체뿐). 클래스 접두어 `why-`(옛 `pw-`는 비밀번호 창) |
   | `js/07-dash-admin-boot.js` | 학생 계정(v83), 학기말 성적·수행평가 현황, 고민리스트 보너스, AI 검토·중복 삭제·AI 코멘트 관리, 학생 화면 미리보기, 초기 부팅 |
   | `js/11-pwa-install.js` | (v157) «홈 화면에 추가» 버튼. `<head>`에서 먼저 싣는다(포털 js와 무관, 쓰기 없음) |
   | `js/picker.js` · `js/group-board.js` | 포털이 아니라 `picker.html`(발표자 뽑기)·`groups.html`(확정 모둠 공개 보기)이 싣는다. 포털 js와 전역을 공유하지 않는다 |
