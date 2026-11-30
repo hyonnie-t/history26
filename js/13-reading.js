@@ -1,6 +1,6 @@
 /* ══════════════ 교과 독서기록장 (v189, 2026-11-24) ══════════════
  * 2027 1학기 교과 독서. 독서로(read365)는 공개 API·교사 일괄 등록이 없어(2026-11-24 확인) 공식 기록은 학생이 독서로에 직접 붙이고,
- * 여기는 수업 활동 기록과 교사 채점 보조다. 백엔드 history26_backend `99_reading.gs`(v192, 칸은 v198).
+ * 여기는 수업 활동 기록과 교사 채점 보조다. 백엔드 history26_backend `99_reading.gs`(v192, 종이 양식 칸은 백엔드 v199).
  * (v198) 칸은 효니 종이 «역사 독서 기록장»과 같다: 책 제목·읽은 날짜·읽은 쪽수(최소 10쪽)·한 문장·새로 안 역사적 사실·선택 질문(①~⑥ 번호+답).
  *   v192 옛 칸(밑줄·내 질문·한 줄 평·150자 글)으로 쓴 기록은 «예전 칸에 쓴 내용»으로 읽기만 — 고쳐 저장해도 옛 칸은 안 보내 그대로 남는다.
  * 학생: 포털 상단 탭 «📚 독서기록장»(#qpReading). 탭을 열 때만 mode=readingMine을 읽는다(로그인 묶음 studentBoot엔 안 넣음 — 로그인 조회 수 그대로).
@@ -269,6 +269,7 @@ async function readingSave_(){
   const err = $('rdFormErr');
   err.textContent = '';
   if(!v.title.trim()){ err.textContent = '책 제목을 써 주세요.'; $('rdTitle').focus(); return; }
+  if(!(Number(v.pages) > 0)){ err.textContent = '읽은 쪽수를 써 주세요.'; $('rdPages').focus(); return; } // 종이 칸이라 꼭(10쪽 미만은 안내만 — 인정 후보에서 빠짐)
   if(v.choice && !v.answer.trim()){ err.textContent = '고른 선택 질문에 답을 써 주세요.'; $('rdAnswer').focus(); return; }
   if(!v.choice && v.answer.trim()){ err.textContent = '선택 질문 번호를 골라 주세요.'; $('rdChoice').focus(); return; }
   const rec0 = RD.isNew ? null : RD.records.find(x => x.id === RD.editId);
@@ -509,7 +510,7 @@ function rdaCandHtml_(cands){
   if(!RDA.cand) RDA.cand = {};
   cands.forEach(r => { if(!(r.id in RDA.cand)) RDA.cand[r.id] = true; });
   const picked = cands.filter(r => RDA.cand[r.id]).length;
-  return '<section class="dash-card" id="rdaCandCard"><h2 class="dash-card-title">✅ 인정 후보 <small>한 문장·새 사실·선택 질문 답이 다 있고 ' + READING_MIN_PAGES + '쪽 넘게 읽은 기록(예전 칸 기록은 밑줄·질문·글 ' + READING_ESSAY_GOAL + '자) — 골라서 한 번에</small></h2>'
+  return '<section class="dash-card" id="rdaCandCard"><h2 class="dash-card-title">✅ 인정 후보 <small>한 문장·새 사실·선택 질문 답이 다 있고 ' + READING_MIN_PAGES + '쪽 이상 읽은 기록(예전 칸 기록은 밑줄·질문·글 ' + READING_ESSAY_GOAL + '자) — 골라서 한 번에</small></h2>'
     + (cands.length ? '<div class="rd-cand-tools"><button type="button" class="btn btn-sm" onclick="rdaJudgeCands_(\'인정\')"' + (RDA.busy || !picked ? ' disabled' : '') + '>고른 ' + picked + '개 인정</button>'
       + '<button type="button" class="btn btn-sm btn-ghost" onclick="rdaJudgeCands_(\'보류\')"' + (RDA.busy || !picked ? ' disabled' : '') + '>고른 ' + picked + '개 보류</button>'
       + '<button type="button" class="btn btn-sm btn-ghost" onclick="rdaCandAll_(' + (picked < cands.length) + ')">' + (picked < cands.length ? '모두 고르기' : '모두 빼기') + '</button></div>'
