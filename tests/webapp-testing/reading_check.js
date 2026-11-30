@@ -46,11 +46,16 @@ const ESSAY = '역사는 과거와 현재의 대화라는 말이 처음엔 어�
       mk('b1', '20502', '이두리', '난중일기', '이순신', { review: '짧게 씀' }),
       mk('c1', '20503', '박세찬', '역사란 무엇인가', 'E. H. 카', { underline: 'x', question: 'y', essay: ESSAY, judge: '인정', judgedBy: '효니', judgedAt: ago(4), updatedAt: ago(1) }), // 판정 뒤 고침
       mk('d1', '20601', '정여섯', '난중일기', '=SUM(1)', { underline: 'u', question: 'q', essay: ESSAY }),
+      // v198 종이 양식 칸 — p1은 인정 후보(다 있고 12쪽), p2는 8쪽이라 후보 아님
+      mk('p1', '20601', '정여섯', '난중일기', '이순신', { review: '', pageFrom: '', pageTo: '', pages: 12, summary: '이순신이 일기를 썼다', fact: '명량 해전은 1597년', choice: 5, answer: '나도 싸웠을 것이다' }),
+      mk('p2', '20601', '정여섯', '역사란 무엇인가', 'E. H. 카', { review: '', pageFrom: '', pageTo: '', pages: 8, summary: '대화', fact: '카는 영국 사람', choice: 4, answer: '대화란?' }),
     ];
     for (let i = 0; i < 5; i++) REC.push(mk('e' + i, '20504', '최미소', '책' + i, '', { judge: '인정', judgedAt: ago(4), updatedAt: ago(5) }));
   };
   const calls = []; const posts = [];
   const mineOut = r => ({ id: r.id, title: r.title, author: r.author, isbn: r.isbn, date: r.date, pageFrom: r.pageFrom, pageTo: r.pageTo, underline: r.underline, question: r.question, review: r.review, essay: r.essay, createdAt: r.createdAt, updatedAt: r.updatedAt,
+    summary: r.summary || '', fact: r.fact || '', choice: r.choice || '', answer: r.answer || '', pages: r.pages || '', // v198
+
     judge: r.judge, memo: '선생님 메모가 학생에게 보이면 안 됨' }); // 판정 칸을 일부러 실어 보내 — 화면이 그리지 않는지 본다
   async function routeBackend(route) {
     const u = route.request().url(), m = route.request().method();
@@ -123,34 +128,55 @@ const ESSAY = '역사는 과거와 현재의 대화라는 말이 처음엔 어�
     r.list = await page.locator('#readingBox .rd-card').count();
     r.noJudgeText = !/인정|보류|선생님 메모/.test(await panelText());
     await page.screenshot({ path: path.join(OUT, `student_list_${vn}.png`), fullPage: vn === 'phone' });
-    // 새로 쓰기
+    // 새로 쓰기 — v198 종이 양식 칸
     await page.click('#readingBox >> text=＋ 새 기록 쓰기'); await page.waitForTimeout(300);
-    await page.selectOption('#rdBook', '0'); await page.waitForTimeout(100);
-    r.pickedTitle = await page.inputValue('#rdTitle');
-    await page.fill('#rdUnder', '역사는 현재와 과거 사이의 끊임없는 대화'); await page.fill('#rdQ', '대화란 무엇일까?'); await page.fill('#rdReview', '어렵지만 재밌다');
-    await page.fill('#rdEssay', ESSAY); await page.waitForTimeout(100);
-    r.counter = (await page.textContent('#rdEssayCnt')).trim();
+    r.formLabels = await page.$$eval('#rdForm .rd-label', ls => ls.map(l => l.textContent.trim()));
+    r.choiceOpts = await page.$$eval('#rdChoice option', os => os.map(o => o.textContent.trim()));
+    r.datalist = await page.$$eval('#rdBookList option', os => os.map(o => o.value));
+    await page.fill('#rdTitle', '역사란 무엇인가'); await page.fill('#rdPages', '8'); await page.waitForTimeout(100);
+    r.pagesHintLow = (await page.textContent('#rdPagesCnt')).trim();
+    await page.fill('#rdPages', '15');
+    await page.fill('#rdSummary', '역사는 현재와 과거의 대화라는 책이다'); await page.fill('#rdFact', '카는 영국의 역사가다');
+    await page.fill('#rdAnswer', '누가 썼는지 궁금하다'); await page.waitForTimeout(100);
+    await page.click('#rdSaveBtn'); await page.waitForTimeout(200);
+    r.noChoiceErr = (await page.textContent('#rdFormErr')).trim(); // 답만 쓰고 번호 안 고르면 막음
+    await page.selectOption('#rdChoice', '4'); await page.waitForTimeout(100);
+    r.choiceQ = (await page.textContent('#rdChoiceQ')).trim();
+    r.pagesHint = (await page.textContent('#rdPagesCnt')).trim();
     if (vn === 'phone' || vn === 'tablet') await page.locator('#rdForm').screenshot({ path: path.join(OUT, `student_form_${vn}.png`) });
     if (vn === 'phone') { // 임시 저장: 새로고침해도 쓰던 글이 남음
       await page.reload(); await page.waitForSelector('#portalView.shown', { timeout: 15000 }); await page.waitForTimeout(800);
       await page.click('#qtabReading'); await page.waitForTimeout(400); await page.click('#readingBox >> text=＋ 새 기록 쓰기'); await page.waitForTimeout(300);
-      r.draftKept = (await page.inputValue('#rdEssay')) === ESSAY && (await page.inputValue('#rdTitle')) === '역사란 무엇인가';
+      r.draftKept = (await page.inputValue('#rdAnswer')) === '누가 썼는지 궁금하다' && (await page.inputValue('#rdChoice')) === '4' && (await page.inputValue('#rdPages')) === '15' && (await page.inputValue('#rdTitle')) === '역사란 무엇인가';
       failNextSave = 1; // 첫 응답이 오류 화면 → 같은 기록ID로 다시 보냄
     }
     const before = REC.length;
     await page.click('#rdSaveBtn'); await page.waitForTimeout(vn === 'phone' ? 4500 : 600);
     const savePosts = posts.filter(p => p.action === 'readingSave');
+    const sp = savePosts[savePosts.length - 1] || { record: {} };
     r.save = { rowsAdded: REC.length - before, posts: savePosts.length, sameId: new Set(savePosts.map(p => p.record.id)).size === 1, cards: await page.locator('#readingBox .rd-card').count(),
-      formClosed: !(await page.isVisible('#rdForm')), draftCleared: await page.evaluate(() => !localStorage.getItem('h26_reading_draft_20520')) };
+      formClosed: !(await page.isVisible('#rdForm')), draftCleared: await page.evaluate(() => !localStorage.getItem('h26_reading_draft_20520')),
+      sentKeys: Object.keys(sp.record).sort().join(','), author: sp.record.author };
     // 복사
     await page.locator('#readingBox .rd-card').first().locator('text=독서로에 옮겨 적기').click(); await page.waitForTimeout(200);
     r.copy = await page.evaluate(() => navigator.clipboard.readText()).catch(() => '(못 읽음)');
     // 고치기
     await page.locator('#readingBox .rd-card').first().locator('summary').click();
+    r.cardText = (await page.locator('#readingBox .rd-card').first().textContent()).replace(/\s+/g, ' ').slice(0, 200);
     await page.locator('#readingBox .rd-card').first().locator('text=고치기').click(); await page.waitForTimeout(300);
-    r.editPrefill = (await page.inputValue('#rdReview')) === '어렵지만 재밌다';
-    await page.fill('#rdReview', '고친 한 줄 평'); const n0 = REC.length; await page.click('#rdSaveBtn'); await page.waitForTimeout(500);
-    r.edit = { rows: REC.length - n0, shown: (await panelText()).includes('고친 한 줄 평') };
+    r.editPrefill = (await page.inputValue('#rdSummary')) === '역사는 현재와 과거의 대화라는 책이다' && (await page.inputValue('#rdChoice')) === '4';
+    await page.fill('#rdSummary', '고친 한 문장'); const n0 = REC.length; await page.click('#rdSaveBtn'); await page.waitForTimeout(500);
+    r.edit = { rows: REC.length - n0, shown: (await panelText()).includes('고친 한 문장') };
+    // 옛 칸(v192) 기록 고치기 — 옛 글이 폼에 읽기로 보이고, 저장해도 옛 칸을 안 보냄
+    const legacyCard = page.locator('#readingBox .rd-card', { hasText: '난중일기' });
+    await legacyCard.locator('summary').click();
+    r.legacyCard = (await legacyCard.textContent()).includes('예전 칸에 쓴 내용') && (await legacyCard.textContent()).includes('열두 척');
+    await legacyCard.locator('text=고치기').click(); await page.waitForTimeout(300);
+    r.legacyForm = { block: await page.isVisible('#rdForm .rd-legacy'), pages: await page.inputValue('#rdPages') };
+    if (vn === 'phone') await page.locator('#rdForm').screenshot({ path: path.join(OUT, `student_legacy_form_${vn}.png`) });
+    await page.fill('#rdFact', '이순신은 일기를 썼다'); await page.click('#rdSaveBtn'); await page.waitForTimeout(500);
+    const lp = posts.filter(p => p.action === 'readingSave').pop();
+    r.legacySave = { noOldKeys: !('underline' in lp.record) && !('essay' in lp.record), author: lp.record.author, kept: REC.find(x => x.id === 's1').underline };
     // 지우기 — 앱 안 창
     await page.locator('#readingBox .rd-card').first().locator('summary').click();
     await page.locator('#readingBox .rd-card').first().locator('text=지우기').click(); await page.waitForTimeout(300);
@@ -162,7 +188,7 @@ const ESSAY = '역사는 과거와 현재의 대화라는 말이 처음엔 어�
     r.over = await over(page);
     await page.screenshot({ path: path.join(OUT, `student_after_${vn}.png`), fullPage: vn === 'phone' });
     if (vn === 'phone') { // «책 덮기» — 쓰던 글·목록을 이 기기에서 지움(교실 태블릿 공용)
-      await page.click('#readingBox >> text=＋ 새 기록 쓰기'); await page.fill('#rdEssay', '쓰다 만 글'); await page.waitForTimeout(100);
+      await page.click('#readingBox >> text=＋ 새 기록 쓰기'); await page.fill('#rdAnswer', '쓰다 만 글'); await page.waitForTimeout(100);
       const hadDraft = await page.evaluate(() => !!localStorage.getItem('h26_reading_draft_20520'));
       await page.click('#btnLogout'); await page.waitForTimeout(500);
       r.logout = { hadDraft, draftGone: await page.evaluate(() => !localStorage.getItem('h26_reading_draft_20520')), boxEmpty: await page.evaluate(() => document.getElementById('readingBox').innerHTML === '') };

@@ -2785,6 +2785,11 @@ button.gt-chip.is-warn:hover{background:var(--amber-bg); border-color:var(--ambe
 .rd-row .rd-label{margin-top:var(--space-3);}
 .rd-cnt{margin:var(--space-1) 0 0; text-align:right; font-size:.82rem; color:var(--ink-soft); transition:color .2s ease-out;}
 .rd-cnt.is-done{color:var(--jade-text-deep); font-weight:700;}
+/* v198 — 종이 양식 선택 질문 문구·예전 칸(v192) 내용 */
+.rd-choice-q{margin:var(--space-2) 0 var(--space-1); padding:var(--space-2) var(--space-3); border-radius:var(--radius-xs); background:var(--panel-alt); font-size:.88rem; color:var(--ink-soft); line-height:1.5; transition:color .2s ease-out, background-color .2s ease-out;}
+.rd-choice-q.is-on{color:var(--ink); font-weight:600; border-left:3px solid var(--indigo);}
+.rd-legacy{margin:var(--space-3) 0 0; padding:var(--space-2) var(--space-3); border:1px dashed var(--line); border-radius:var(--radius-sm);}
+.rd-legacy-label{margin:0; font-size:.8rem; font-weight:700; color:var(--ink-soft);}
 .rd-form-err{margin:var(--space-2) 0 0; color:var(--seal); font-size:.9rem; min-height:0;}
 .rd-form-err:empty{display:none;}
 .rd-form-actions{display:flex; flex-wrap:wrap; gap:var(--space-2); margin-top:var(--space-3);}
