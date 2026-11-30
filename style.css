@@ -2036,6 +2036,23 @@ html{scrollbar-gutter:stable;}
 .perf-body{margin-top:14px; padding-top:14px; border-top:1px dashed var(--line);}
 .perf-item{padding:12px 0;}
 .perf-item + .perf-item{border-top:1px solid var(--line);}
+/* v197 점수형 평가 — 상태 꼬리표 + 맨 아래 한 번 확인 칸 */
+.perf-simple-row{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--space-1) var(--space-2);}
+.perf-simple-row .perf-title{margin:0;}
+.perf-tag{display:inline-flex; align-items:center; padding:0 var(--space-2); min-height:24px; border-radius:999px; font-size:.8rem; font-weight:700; white-space:nowrap;}
+.perf-tag.is-ok{background:#e9f5ee; color:#2f7a55;}
+.perf-tag.is-ask{background:#fff4dc; color:#8a5a00;}
+.perf-tag.is-changed{background:#fde8e4; color:#a33a2a;}
+.perf-once{margin-top:var(--space-3); padding:var(--space-3); border-radius:12px; background:var(--panel-alt, #f6f3ec); border:1px solid var(--line); display:flex; flex-direction:column; gap:var(--space-2); animation:perfOnceIn .2s ease-out;}
+.perf-once .perf-answer, .perf-once .perf-note, .perf-once-lead{margin:0;}
+.perf-once-lead{font-size:.95rem; word-break:keep-all;}
+.perf-once button{width:100%; min-height:48px;}
+.perf-pick{display:flex; flex-direction:column; gap:var(--space-1);}
+.perf-pick-row{display:flex; align-items:center; gap:var(--space-2); min-height:48px; padding:0 var(--space-2); border-radius:8px; background:#fff; border:1px solid var(--line); cursor:pointer; word-break:keep-all;}
+.perf-pick-row input{width:20px; height:20px; flex:none;}
+.perf-pick-row:has(input:checked){border-color:#d9a441; background:#fffaf0;}
+@keyframes perfOnceIn{from{opacity:0; transform:translateY(4px);} to{opacity:1; transform:none;}}
+@media (prefers-reduced-motion: reduce){ .perf-once{animation:none;} }
 .perf-title{font-weight:700; color:var(--ink); margin:0 0 4px;}
 .perf-score{font-size:1.1rem; color:var(--ink-soft); margin:0 0 4px;}
 .perf-score b{font-size:2rem; color:var(--indigo);}
