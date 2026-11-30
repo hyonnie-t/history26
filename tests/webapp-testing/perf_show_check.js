@@ -59,6 +59,11 @@ const POSTS = [];
       return route.fulfill(J({ result: 'success', rows: [], lessons: [] }));
     }
     let body = {}; try { body = JSON.parse(req.postData() || '{}'); } catch (e) { /* 폼 */ }
+    if (body.action === 'perfScoreConfirm') {
+      POSTS.push(body);
+      const its = body.items || [{ title: body.title, response: body.response }];
+      return route.fulfill(J({ result: 'success', response: its[0].response === 'ask' ? '이상 있음' : '이상 없음', respondedAt: 'x', responses: its.map(x => ({ title: x.title, response: x.response === 'ask' ? '이상 있음' : '이상 없음' })) }));
+    }
     if (body.action === 'setPerfScoreShow') {
       POSTS.push(body); SHOW = Object.assign({}, SHOW, { [body.grade]: body.status });
       return route.fulfill(J({ result: 'success', grade: body.grade, status: body.status, perfShow: SHOW }));
@@ -132,13 +137,51 @@ const POSTS = [];
     renderPerfScore_();
     return box.innerHTML;
   });
-  const items = html.split('class="perf-item"');
+  const items = html.split('id="perfItem');
   check('미리보기 띠 «아직 학생에게 안 보여요»', /아직 학생에게 안 보여요/.test(html));
   check('점수형: «작성한 글» 줄 없음', !/작성한 글/.test(items[1]) && !/작성한 글/.test(items[2]));
-  check('점수형 이상 있음 → «어디서 감점됐는지는 선생님께»', /어디서 감점됐는지는/.test(items[2]) && !/글별 점수/.test(items[2]));
-  check('패들렛형은 예전 그대로(작성한 글 12개·최종 점수 아님)', /작성한 글 12개 중 점수가 높은 10개/.test(items[3]) && /최종 점수가 아니에요/.test(items[3]));
+  check('v197 점수형: 평가마다 단추 없음, 이상 있음은 꼬리표', !/perf-btn-ok/.test(items[1]) && !/perf-btn-ok/.test(items[2]) && /✋ 이상 있음/.test(items[2]));
+  check('패들렛형은 예전 그대로(작성한 글 12개·최종 점수 아님·단추)', /작성한 글 12개 중 점수가 높은 10개/.test(items[3]) && /최종 점수가 아니에요/.test(items[3]) && /perf-btn-ok/.test(items[3]));
   check('점수형 안내는 맨 아래 한 번', (html.match(/아직 안 보이는 평가는/g) || []).length === 1);
-  const html2 = await page.evaluate(() => { PERF_HIDDEN = false; PERF_ITEMS = PERF_ITEMS.slice(2); renderPerfScore_(); return document.getElementById('perfBody').innerHTML; });
+  check('v197 한 번 확인 칸: 새 평가 1개 확인 안내', /id="perfOnce"/.test(html) && /새로 올라왔거나 점수가 바뀐 평가 <b>1개<\/b>/.test(html));
+
+  /* v197 한 번 확인 흐름(가짜 백엔드) — 포털 화면이 숨어 있어 클릭은 DOM으로 */
+  const jsClick = sel => page.evaluate(q => document.querySelector(q).click(), sel);
+  const jsClickText = (sel, txt) => page.evaluate(([q, x]) => [...document.querySelectorAll(q)].find(b => b.textContent.includes(x)).click(), [sel, txt]);
+  await page.evaluate(() => {
+    PERF_HIDDEN = false; PERF_ONCE = { edit: false, pick: false, sel: {} };
+    PERF_ITEMS = ['① 프랑스', '② 산업', '③ 중국사', '독서'].map((t, k) => ({ title: '역사B · ' + t, score: 8 + (k % 2) * 2, max: 10, used: 0, c3: 0, c2: 0, c1: 0, c0: 0, written: 0, note: '', response: '', answeredScore: '' }))
+      .concat([{ title: '역사A · 국민 국가 건설', score: 14, max: 15, used: 0, c3: 0, c2: 0, c1: 0, c0: 0, written: 0, note: '', response: '', answeredScore: '' }]);
+    renderPerfScore_();
+  });
+  check('v197 처음: «확인했어요 (모두 이상 없음)» 하나', (await page.$$('#perfBody .perf-btn-ok')).length === 1 && /모두 이상 없음/.test(await page.textContent('#perfOnce')));
+  POSTS.length = 0;
+  await jsClick('#perfOnce .perf-btn-ok');
+  await page.waitForFunction(() => /모두 확인했어요/.test(document.getElementById('perfOnce').textContent), null, { timeout: 5000 }).catch(() => {});
+  const p1 = POSTS.filter(x => x.action === 'perfScoreConfirm');
+  check('v197 모두 이상 없음 → 요청 1번에 5개 ok', p1.length === 1 && p1[0].items.length === 5 && p1[0].items.every(x => x.response === 'ok'), JSON.stringify(p1));
+  check('v197 저장 뒤 «✓ 모두 확인했어요»·꼬리표 5개', /모두 확인했어요/.test(await page.textContent('#perfOnce')) && (await page.$$('#perfBody .perf-tag.is-ok')).length === 5);
+  await jsClickText('#perfOnce button','다시 선택하기');
+  await jsClickText('#perfOnce button','이상 있는 평가가 있어요');
+  check('v197 고르기: 아무것도 안 고르면 알리기 단추 꺼짐', await page.$eval('#perfOnceSend', b => b.disabled));
+  await page.evaluate(() => { const c = document.querySelectorAll('.perf-pick-row input')[2]; c.checked = true; c.dispatchEvent(new Event('change')); });
+  check('v197 하나 고르면 «1개 선생님께 알리기»', /1개 선생님께 알리기/.test(await page.textContent('#perfOnceSend')) && !(await page.$eval('#perfOnceSend', b => b.disabled)));
+  await page.screenshot({ path: path.join(OUT, 'once_pick_phone.png'), fullPage: false });
+  POSTS.length = 0;
+  await jsClick('#perfOnceSend');
+  await page.waitForFunction(() => /선생님께 알린 평가/.test(document.getElementById('perfOnce').textContent), null, { timeout: 5000 }).catch(() => {});
+  const p2 = POSTS.filter(x => x.action === 'perfScoreConfirm');
+  check('v197 다시 선택 → 5개 중 고른 1개만 ask', p2.length === 1 && p2[0].items.length === 5 && p2[0].items.filter(x => x.response === 'ask').length === 1 && p2[0].items[2].response === 'ask', JSON.stringify(p2));
+  check('v197 결과 «선생님께 알린 평가: ③ 중국사»', /선생님께 알린 평가: 역사B · ③ 중국사/.test(await page.textContent('#perfOnce')));
+  await page.evaluate(() => { PERF_ITEMS[0].score = 6; PERF_ITEMS.push({ title: '역사A · 신항로', score: 15, max: 15, used: 0, written: 0, note: '', response: '', answeredScore: '' }); PERF_ONCE = { edit: false, pick: false, sel: {} }; renderPerfScore_(); });
+  check('v197 점수 바뀜·새 평가 → «2개를 확인해 주세요»·바뀜 꼬리표', /평가 <b>2개<\/b>/.test(await page.innerHTML('#perfOnce')) && /점수가 바뀌었어요 \(전 8점\)/.test(await page.textContent('#perfBody')));
+  POSTS.length = 0;
+  await jsClick('#perfOnce .perf-btn-ok');
+  await page.waitForTimeout(500);
+  const p3 = POSTS.filter(x => x.action === 'perfScoreConfirm');
+  check('v197 이어서 확인 → 바뀐 것·새 것 2개만 보냄(전에 알린 이상 있음은 그대로)', p3.length === 1 && p3[0].items.length === 2 && p3[0].items.every(x => x.response === 'ok') && /선생님께 알린 평가: 역사B · ③ 중국사/.test(await page.textContent('#perfOnce')), JSON.stringify(p3));
+  await page.screenshot({ path: path.join(OUT, 'once_done_phone.png'), fullPage: false });
+  const html2 = await page.evaluate(() => { PERF_HIDDEN = false; PERF_ITEMS = [{ title: '역사 포트폴리오', score: 27, max: 30, used: 10, c3: 7, c2: 3, c1: 0, c0: 0, written: 12, note: '', response: '', answeredScore: '' }]; renderPerfScore_(); return document.getElementById('perfBody').innerHTML; });
   check('3학년처럼 패들렛형만이면 띠·새 안내 없음', !/학생에게 안 보여요/.test(html2) && !/아직 안 보이는 평가는/.test(html2));
   const html3 = await page.evaluate(() => { PERF_ITEMS = [{ title: '역사 포트폴리오', score: 0, max: 30, used: 0, c3: 0, c2: 0, c1: 0, c0: 0, written: 0, note: '', response: '', answeredScore: '' }]; renderPerfScore_(); return document.getElementById('perfBody').innerHTML; });
   check('3학년 글 0개·0점(30점 만점)은 예전처럼 «10개보다 적어서» 안내', /10개보다 적어서/.test(html3) && !/아직 안 보이는 평가는/.test(html3));

@@ -42,6 +42,7 @@ async function openPerfScore(){
     if(data.result !== 'success') throw new Error(data.message || '조회에 실패했어요.');
     PERF_ITEMS = data.items || [];
     PERF_EXAMS = data.exams || [];
+    PERF_ONCE = { edit: false, pick: false, sel: {} }; // v197
     PERF_HIDDEN = !!data.perfHidden; // v196 — 교사 미리보기에서만 true(학생에겐 백엔드가 빈 목록을 준다)
     perfDescUpdate_(PERF_EXAMS.length > 0); // v139
     renderPerfScore_();
@@ -69,15 +70,15 @@ function renderPerfScore_(){
   const hiddenBar = PERF_HIDDEN ? '<p class="perf-changed">🔒 <b>아직 학생에게 안 보여요.</b> 대시보드 성적관리 탭에서 공개하면 학생도 이 화면을 봐요.</p>' : ''; // v196 교사 미리보기만
   const anySimple = PERF_ITEMS.some(perfIsSimple_);
   body.innerHTML = hiddenBar + semester + PERF_ITEMS.map((it, i) => {
-    const answer = perfAnswerHtml_(it, i);
     if(perfIsSimple_(it)){ // v196 — 점수만 올린 평가(2학년 클리포·독서 등): 글 개수 줄과 평가마다 붙던 «최종 점수 아님»을 빼고 맨 아래 한 번만
-      return '<div class="perf-item" id="perfItem' + i + '">'
-        + '<p class="perf-title">' + escapeHtml(it.title) + '</p>'
+      // v197 — 확인 단추도 평가마다 두지 않고 맨 아래 한 곳(perfOnceHtml_)에서 한 번에(효니 «확인은 한 번만 해도 될 거 같은데»). 여기엔 상태 표시만.
+      return '<div class="perf-item perf-item-simple" id="perfItem' + i + '">'
+        + '<div class="perf-simple-row"><p class="perf-title">' + escapeHtml(it.title) + '</p>' + perfSimpleTag_(it) + '</div>'
         + '<p class="perf-score"><b>' + it.score + '</b> / ' + it.max + '점</p>'
         + (it.note ? '<p class="perf-sub">' + escapeHtml(it.note) + '</p>' : '')
-        + '<div class="perf-actions" id="perfActions' + i + '">' + answer + '</div>'
         + '</div>';
     }
+    const answer = perfAnswerHtml_(it, i);
     const counts = [['3점', it.c3], ['2점', it.c2], ['1점', it.c1], ['0점', it.c0]]
       .filter(c => c[1] > 0).map(c => c[0] + ' ' + c[1] + '개').join(' · ');
     const short = it.used < 10
@@ -92,7 +93,8 @@ function renderPerfScore_(){
       + '<div class="perf-actions" id="perfActions' + i + '">' + answer + '</div>'
       + '</div>';
   }).join('')
-    + (anySimple && !semester ? '<p class="perf-final-note">⚠ 점수가 이상하면 «이상 있음»을 눌러 주세요. 아직 안 보이는 평가는 채점이 끝나면 여기에 올라와요. 최종 점수는 학기말 성적으로 정해져요.</p>' : '') // v196
+    + (anySimple ? '<div class="perf-once" id="perfOnce">' + perfOnceHtml_() + '</div>' : '') // v197
+    + (anySimple && !semester ? '<p class="perf-final-note">⚠ 아직 안 보이는 평가는 채점이 끝나면 여기에 올라와요. 최종 점수는 학기말 성적으로 정해져요.</p>' : '') // v196
     + (semester ? '' : perfTargetHtml_()) + '<button class="btn-logout" style="margin-top:10px;" onclick="closePerfScore_()">닫기</button>';
 }
 /* v196 — 평가 하나의 응답 칸(버튼·응답 결과·점수 변동). 전엔 renderPerfScore_ 안에 있던 것을 그대로 꺼냄. 점수형은 «글별 점수» 대신 «어디서 감점됐는지»로 안내. */
@@ -191,6 +193,80 @@ function perfChanged_(it){
 function perfButtons_(i){
   return '<button class="btn-go perf-btn-ok" onclick="submitPerfResponse(' + i + ', \'ok\')">확인했어요 (이상 없음)</button>'
     + '<button class="btn-logout perf-btn-ask" onclick="submitPerfResponse(' + i + ', \'ask\')">어디서 감점됐는지 확인하고 싶어요 (이상 있음)</button>';
+}
+/* ── v197 점수형 평가 한 번에 확인 (2026-11-30) ──
+ * 점수형(perfIsSimple_) 평가들은 맨 아래 칸 하나에서 «확인했어요(모두 이상 없음)» 또는 «이상 있는 평가가 있어요 → 고르기»로 한 번에 보낸다.
+ * 백엔드 v198 perfScoreConfirm items(한 요청). 대상: 아직 안 누른 것 + 점수가 바뀐 것(다시 선택하기를 누르면 전부).
+ * 패들렛형(3학년)은 평가마다 단추 그대로. 저장 값은 평가별 «이상 없음/있음»이라 대시보드 현황·이상 있음 명단은 그대로 읽힌다. */
+let PERF_ONCE = { edit: false, pick: false, sel: {} };
+function perfSimpleIdx_(){ return PERF_ITEMS.map((it, i) => perfIsSimple_(it) ? i : -1).filter(i => i >= 0); }
+function perfSimpleTag_(it){
+  if(perfChanged_(it)) return '<span class="perf-tag is-changed">🔔 점수가 바뀌었어요 (전 ' + escapeHtml(String(it.answeredScore)) + '점)</span>';
+  if(it.response === '이상 없음') return '<span class="perf-tag is-ok">✓ 확인</span>';
+  if(it.response === '이상 있음') return '<span class="perf-tag is-ask">✋ 이상 있음</span>';
+  return '';
+}
+function perfOncePending_(){ return perfSimpleIdx_().filter(i => !PERF_ITEMS[i].response || perfChanged_(PERF_ITEMS[i])); }
+function perfOnceHtml_(){
+  const all = perfSimpleIdx_(), pend = perfOncePending_();
+  if(!pend.length && !PERF_ONCE.edit){
+    const asks = all.filter(i => PERF_ITEMS[i].response === '이상 있음');
+    return (asks.length
+        ? '<p class="perf-answer perf-ask">✋ 선생님께 알린 평가: ' + asks.map(i => escapeHtml(PERF_ITEMS[i].title)).join(', ') + '</p><p class="perf-note">어디서 감점됐는지는 <b>선생님께 와서 직접 확인해요.</b></p>'
+        : '<p class="perf-answer perf-ok">✓ 모두 확인했어요 (이상 없음)</p>')
+      + '<button class="btn-logout" onclick="perfOnceEdit_()">다시 선택하기</button>';
+  }
+  const targets = PERF_ONCE.edit ? all : pend;
+  const lead = (!PERF_ONCE.edit && pend.length < all.length)
+    ? '<p class="perf-once-lead">새로 올라왔거나 점수가 바뀐 평가 <b>' + pend.length + '개</b>를 확인해 주세요.</p>'
+    : '<p class="perf-once-lead">위 점수를 모두 보고 한 번만 눌러 주세요.</p>';
+  if(PERF_ONCE.pick){
+    const list = targets; // 검토 2026-11-30: 새 평가 확인 때는 그 평가만 고른다(전에 알린 평가는 «다시 선택하기»에서)
+    const n = list.filter(i => PERF_ONCE.sel[i]).length;
+    return '<p class="perf-once-lead"><b>이상 있는 평가</b>를 골라 주세요. 고르지 않은 ' + (PERF_ONCE.edit || pend.length === all.length ? '평가' : '새 평가') + '는 «이상 없음»으로 저장돼요.</p>'
+      + '<div class="perf-pick">' + list.map(i => '<label class="perf-pick-row"><input type="checkbox"' + (PERF_ONCE.sel[i] ? ' checked' : '') + ' onchange="perfOnceToggle_(' + i + ', this.checked)"> <span>' + escapeHtml(PERF_ITEMS[i].title) + ' <b>' + PERF_ITEMS[i].score + '</b>/' + PERF_ITEMS[i].max + '</span></label>').join('') + '</div>'
+      + '<button class="btn-go perf-btn-ok" id="perfOnceSend"' + (n ? '' : ' disabled') + ' onclick="perfOnceSubmit_(\'ask\')">' + (n ? n + '개 선생님께 알리기' : '평가를 골라 주세요') + '</button>'
+      + '<button class="btn-logout" onclick="perfOncePick_(false)">돌아가기</button>';
+  }
+  return lead
+    + '<button class="btn-go perf-btn-ok" onclick="perfOnceSubmit_(\'ok\')">확인했어요 (' + (targets.length === all.length ? '모두 ' : targets.length + '개 ') + '이상 없음)</button>'
+    + '<button class="btn-logout perf-btn-ask" onclick="perfOncePick_(true)">이상 있는 평가가 있어요</button>'
+    + (PERF_ONCE.edit && pend.length === 0 ? '<button class="btn-logout" onclick="perfOnceEdit_(false)">그대로 두기</button>' : '');
+}
+function perfOnceRender_(){ const b = $('perfOnce'); if(b) b.innerHTML = perfOnceHtml_(); }
+function perfOnceEdit_(on){
+  PERF_ONCE.edit = on !== false; PERF_ONCE.pick = false; PERF_ONCE.sel = {};
+  if(PERF_ONCE.edit) perfSimpleIdx_().forEach(i => { if(PERF_ITEMS[i].response === '이상 있음' && !perfChanged_(PERF_ITEMS[i])) PERF_ONCE.sel[i] = true; }); // 전에 고른 것을 미리 체크
+  perfOnceRender_();
+}
+function perfOncePick_(on){ PERF_ONCE.pick = !!on; if(!on) PERF_ONCE.sel = PERF_ONCE.edit ? PERF_ONCE.sel : {}; perfOnceRender_(); }
+function perfOnceToggle_(i, on){
+  if(on) PERF_ONCE.sel[i] = true; else delete PERF_ONCE.sel[i];
+  const n = Object.keys(PERF_ONCE.sel).length, b = $('perfOnceSend');
+  if(b){ b.disabled = !n; b.textContent = n ? n + '개 선생님께 알리기' : '평가를 골라 주세요'; }
+}
+async function perfOnceSubmit_(mode){
+  if(PREVIEW_MODE){ showToast('미리보기에서는 응답을 저장하지 않아요.'); return; }
+  const all = perfSimpleIdx_(), pend = perfOncePending_();
+  const base = PERF_ONCE.edit ? all : pend;
+  const picked = mode === 'ask' ? base.filter(i => PERF_ONCE.sel[i]) : [];
+  const targets = base.slice();
+  if(!targets.length) return;
+  const items = targets.map(i => ({ title: PERF_ITEMS[i].title, response: picked.includes(i) ? 'ask' : 'ok' }));
+  const box = $('perfOnce');
+  box.querySelectorAll('button, input').forEach(b => { b.disabled = true; });
+  try{
+    const data = await portalPost_({ action: 'perfScoreConfirm', studentId: SESSION.studentId, studentName: SESSION.name, items }); // 덮어쓰기라 재시도해도 같은 결과
+    if(data.result !== 'success' || !Array.isArray(data.responses)) throw new Error(data.message || '저장 실패');
+    targets.forEach(i => { PERF_ITEMS[i].response = picked.includes(i) ? '이상 있음' : '이상 없음'; PERF_ITEMS[i].answeredScore = PERF_ITEMS[i].score; });
+    PERF_ONCE = { edit: false, pick: false, sel: {} };
+    renderPerfScore_();
+    showToast(picked.length ? '선생님께 알렸어요. 선생님께 와서 직접 확인해 주세요.' : '확인했어요. 고마워요!');
+  }catch(e){
+    box.querySelectorAll('button, input').forEach(b => { b.disabled = false; });
+    if($('perfOnceSend')) $('perfOnceSend').disabled = !Object.keys(PERF_ONCE.sel).length;
+    showToast('저장하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.');
+  }
 }
 function perfShowButtons_(i){
   $('perfActions' + i).innerHTML = perfButtons_(i);
