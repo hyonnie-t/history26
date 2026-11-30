@@ -214,8 +214,58 @@ function gradesPaintYear_(){
 function gradesRenderAll_(){
   gradesPaintYear_();
   // 현황 조회가 실패한 채면 오류·«다시 시도»를 덮지 않는다(검토 2026-11-23 재현: 학년을 바꾸면 «점수 없음»으로 덮였음). 미응시자만 학년에 맞춘다
-  if(DASH_LOAD.grades === 'error'){ perfMissingRender_(); return; }
-  dashRenderSemAdmin_(); dashRenderPerfStatus_(); perfMissingRender_(); gradesRenderTodo_();
+  if(DASH_LOAD.grades === 'error'){ perfMissingRender_(); perfShowRender_(); return; } // v196 — 오류면 공개 띠도 숨김(옛 학년 띠가 남지 않게)
+  dashRenderSemAdmin_(); dashRenderPerfStatus_(); perfMissingRender_(); gradesRenderTodo_(); perfShowRender_();
+}
+/* ── 수행평가 점수 학년별 공개 (v196, 2026-11-30) — 효니 «점수는 미리 넣고 공개는 내일». 백엔드 PERF_SCORE_SHOW(학년별 ON/OFF, 없는 학년 = ON).
+ * 고른 학년에 올라온 점수가 있으면 «지금 할 일» 아래 띠에 상태와 단추를 보인다. 누르면 앱 안 확인 창 → setPerfScoreShow → 다시 읽기. ── */
+let PERF_SHOW = {};
+let PERF_SHOW_PENDING = null;
+function perfShowOn_(g){ return PERF_SHOW[String(g)] !== 'OFF'; }
+function perfShowRender_(){
+  const box = $('perfShowCard'); if(!box) return;
+  const n = gradesYearRows_(PERF_ADMIN_ROWS).length;
+  if(DASH_LOAD.grades !== 'ready' || !n){ box.style.display = 'none'; box.innerHTML = ''; return; }
+  const on = perfShowOn_(GRADES_YEAR);
+  const titles = [...new Set(gradesYearRows_(PERF_ADMIN_ROWS).map(r => r.title))];
+  box.style.display = 'block';
+  box.className = 'gt-pshow' + (on ? ' is-on' : '');
+  box.innerHTML = '<div class="gt-pshow-text"><b>' + (on ? '🟢 ' + GRADES_YEAR + '학년 수행평가 점수 — 학생에게 보이는 중' : '🔒 ' + GRADES_YEAR + '학년 수행평가 점수 — 아직 학생에게 안 보여요') + '</b>'
+    + '<span class="gt-pshow-sub">올라온 평가 ' + titles.length + '개 · 점수 ' + n + '칸. 학생은 포털 «수행평가 점수 확인하기»에서 봐요.</span></div>'
+    + (dashIsLecturer_ && dashIsLecturer_() ? '' : '<button type="button" class="btn btn-sm' + (on ? ' btn-ghost' : '') + '" onclick="perfShowAsk_(\'' + (on ? 'OFF' : 'ON') + '\')">' + (on ? '학생에게 숨기기' : '학생에게 공개하기') + '</button>');
+}
+function perfShowAsk_(status){
+  if(typeof PREVIEW_MODE !== 'undefined' && PREVIEW_MODE){ showToast('미리보기라 바꾸지 않았어요.'); return; }
+  const g = GRADES_YEAR, titles = [...new Set(gradesYearRows_(PERF_ADMIN_ROWS).map(r => r.title))];
+  PERF_SHOW_PENDING = { grade: g, status };
+  $('perfShowConfirmTitle').textContent = status === 'ON' ? '🟢 ' + g + '학년 점수 공개' : '🔒 ' + g + '학년 점수 숨기기';
+  $('perfShowConfirmDesc').textContent = status === 'ON'
+    ? g + '학년 학생이 포털에서 자기 수행평가 점수(' + titles.join(' · ') + ')를 보고 «이상 없음/이상 있음»을 누를 수 있게 돼요.'
+    : g + '학년 학생 화면에서 수행평가 점수를 숨겨요. 이미 누른 응답은 그대로 남아요.';
+  $('perfShowConfirmErr').style.display = 'none';
+  const yes = $('perfShowConfirmYes'); yes.disabled = false; yes.textContent = status === 'ON' ? '공개하기' : '숨기기';
+  const d = $('perfShowConfirm');
+  if(d.showModal){ if(!d.open) d.showModal(); } else d.setAttribute('open', '');
+}
+function perfShowClose_(){
+  const d = $('perfShowConfirm');
+  if(d.close && d.open) d.close(); else d.removeAttribute('open');
+}
+async function dashSetPerfShow_(){
+  const p = PERF_SHOW_PENDING; if(!p){ perfShowClose_(); return; }
+  if(typeof PREVIEW_MODE !== 'undefined' && PREVIEW_MODE){ perfShowClose_(); return; }
+  const yes = $('perfShowConfirmYes');
+  yes.disabled = true; yes.textContent = '바꾸는 중…';
+  try{
+    const data = await dashPost_({ action: 'setPerfScoreShow', grade: p.grade, status: p.status }, '바꾸지 못했어요.');
+    if(data.status !== p.status) throw new Error('저장된 값이 달라요. 새로고침해 주세요.');
+    PERF_SHOW = data.perfShow || PERF_SHOW; PERF_SHOW_PENDING = null;
+    perfShowClose_(); perfShowRender_();
+    showToast(p.status === 'ON' ? p.grade + '학년 학생에게 공개했어요.' : p.grade + '학년 학생 화면에서 숨겼어요.');
+  }catch(e){
+    const el = $('perfShowConfirmErr'); el.textContent = e.message || '바꾸지 못했어요.'; el.style.display = 'block';
+    yes.disabled = false; yes.textContent = p.status === 'ON' ? '공개하기' : '숨기기';
+  }
 }
 /* «지금 할 일» 한 줄: 미응시 몇 명 몇 건 · 재확인 대기 · 이상 있음(확인 전) · 안 누름 · 학기말 공개 상태. 0인 것은 흐리게, 누르면 그 자리로 간다. */
 function gradesGo_(id, openId){
@@ -261,6 +311,7 @@ async function dashLoadPerfStatus_(){
     if(data.result !== 'success') throw new Error(data.message || '조회 실패');
     PERF_ADMIN_ROWS = data.rows || [];
     SEM_ADMIN = { exams: data.exams || [], show: data.examShow || 'OFF' }; // v136
+    PERF_SHOW = (data.perfShow && typeof data.perfShow === 'object') ? data.perfShow : {}; // v196 — 옛 백엔드(perfShow 없음)면 빈 값 = 전 학년 공개로 보임
     await missP;
     DASH_LOAD.grades = 'ready';
     gradesRenderAll_();
@@ -1250,7 +1301,7 @@ function dashClearSession_(){
   DASH_ROLE = 'full'; dashApplyRole_(); // v195 — 강사 화면에서 나가면 탭·숨김을 되돌린다(다음 로그인은 enterDash가 다시 정함)
   ROWS = []; FEEDBACKS = []; CLASS_FEEDBACKS = []; QUESTIONS = []; MESSAGES = [];
   DASH_STUDENT_ORDER = []; openDetailSid = null; PP_RECENT = [];
-  PA_DATA = null; PERF_ADMIN_ROWS = []; PERF_MISSING_LAST = null; CK_ADMIN_CACHE = null; // v175: 미응시자 명단도 비움
+  PA_DATA = null; PERF_ADMIN_ROWS = []; PERF_MISSING_LAST = null; CK_ADMIN_CACHE = null; PERF_SHOW = {}; if($('perfShowCard')){ $('perfShowCard').style.display = 'none'; $('perfShowCard').innerHTML = ''; } // v175: 미응시자 명단도 비움 · v196 공개 상태·띠도
   if(typeof ctAutoStop_ === 'function') ctAutoStop_();
   if(typeof tdStop_ === 'function') tdStop_();
   if(typeof helpDashStop_ === 'function') helpDashStop_(); // v177 — 도움 요청 읽기 멈춤·숫자·창 제목 지움

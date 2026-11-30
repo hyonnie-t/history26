@@ -16,9 +16,13 @@ function perfDescUpdate_(published){
   const label = hasSem ? '학기말 성적 확인하기' : '수행평가 점수 확인하기';
   if($('perfLabel')) $('perfLabel').textContent = label;
   if($('perfCard')) $('perfCard').setAttribute('aria-label', label);
-  el.textContent = !hasSem ? base
+  el.textContent = !hasSem ? '선생님이 채점한 수행평가 점수예요.' // v196 — 2학년은 클리포·독서 점수도 있어 «쓴 글로 매긴»이 맞지 않음
     : base + (published ? ' 학기말 성적과 성취도, 공부 길잡이도 여기서 볼 수 있어요.' : ' 학기말 성적이 나오면 성취도와 공부 길잡이도 여기서 볼 수 있어요.');
 }
+let PERF_HIDDEN = false; // v196 — 이 학년 수행평가 점수가 아직 학생에게 비공개(교사 미리보기 띠)
+/* v196 — 패들렛 글쓰기(글 개수로 매긴 점수)가 아닌 평가: 2학년 클리포·독서처럼 점수만 올린 행(작성·반영 글 수가 0).
+ * 패들렛형은 늘 30점 만점(10회×3)이라, 글을 하나도 안 쓴 3학년 학생(글 0·0점)은 만점 30으로 가려 예전 «10개보다 적어서» 안내를 그대로 보인다(검토 2026-11-30). */
+function perfIsSimple_(it){ return !(Number(it.written) > 0) && !(Number(it.used) > 0) && Number(it.max) !== 30; }
 let PERF_EXAMS = []; // v136 — 지필평가 점수·단원별 점수·개별 피드백(교사가 올리고 공개했을 때만 내려온다)
 async function openPerfScore(){
   const body = $('perfBody'), btn = $('perfOpenBtn');
@@ -38,6 +42,7 @@ async function openPerfScore(){
     if(data.result !== 'success') throw new Error(data.message || '조회에 실패했어요.');
     PERF_ITEMS = data.items || [];
     PERF_EXAMS = data.exams || [];
+    PERF_HIDDEN = !!data.perfHidden; // v196 — 교사 미리보기에서만 true(학생에겐 백엔드가 빈 목록을 준다)
     perfDescUpdate_(PERF_EXAMS.length > 0); // v139
     renderPerfScore_();
     $('perfIntro').style.display = 'none';
@@ -61,24 +66,22 @@ function renderPerfScore_(){
     return;
   }
   const semester = perfSemesterHtml_(); // v136 — 학기말 성적이 나오면 맨 위에, 목표 점수 계산과 «최종 점수 아님» 안내는 뺀다
-  body.innerHTML = semester + PERF_ITEMS.map((it, i) => {
+  const hiddenBar = PERF_HIDDEN ? '<p class="perf-changed">🔒 <b>아직 학생에게 안 보여요.</b> 대시보드 성적관리 탭에서 공개하면 학생도 이 화면을 봐요.</p>' : ''; // v196 교사 미리보기만
+  const anySimple = PERF_ITEMS.some(perfIsSimple_);
+  body.innerHTML = hiddenBar + semester + PERF_ITEMS.map((it, i) => {
+    const answer = perfAnswerHtml_(it, i);
+    if(perfIsSimple_(it)){ // v196 — 점수만 올린 평가(2학년 클리포·독서 등): 글 개수 줄과 평가마다 붙던 «최종 점수 아님»을 빼고 맨 아래 한 번만
+      return '<div class="perf-item" id="perfItem' + i + '">'
+        + '<p class="perf-title">' + escapeHtml(it.title) + '</p>'
+        + '<p class="perf-score"><b>' + it.score + '</b> / ' + it.max + '점</p>'
+        + (it.note ? '<p class="perf-sub">' + escapeHtml(it.note) + '</p>' : '')
+        + '<div class="perf-actions" id="perfActions' + i + '">' + answer + '</div>'
+        + '</div>';
+    }
     const counts = [['3점', it.c3], ['2점', it.c2], ['1점', it.c1], ['0점', it.c0]]
       .filter(c => c[1] > 0).map(c => c[0] + ' ' + c[1] + '개').join(' · ');
     const short = it.used < 10
       ? '<p class="perf-note">글이 10개보다 적어서, 모자란 만큼은 0점으로 계산됐어요.</p>' : '';
-    let answer;
-    if(perfChanged_(it)){ // v101: 응답한 뒤 점수가 바뀜 → 변동 고지 + 다시 확인
-      answer = '<p class="perf-changed">🔔 <b>점수가 달라졌어요.</b> 지난번에 확인할 때 ' + it.answeredScore + '점이었는데 지금은 <b>' + it.score + '점</b>이에요. 새 점수를 보고 한 번 더 눌러 주세요.</p>'
-        + perfButtons_(i);
-    }else if(it.response){
-      const ok = it.response === '이상 없음';
-      answer = '<p class="perf-answer ' + (ok ? 'perf-ok' : 'perf-ask') + '">'
-        + (ok ? '✓ 확인했어요 (이상 없음)' : '✋ 어디서 감점됐는지 확인하고 싶어요 (이상 있음)') + '</p>'
-        + (ok ? '' : '<p class="perf-note">글별 점수는 여기서 보여 주지 않아요. <b>선생님께 와서 직접 확인해요.</b></p>')
-        + '<button class="btn-logout" onclick="perfShowButtons_(' + i + ')">다시 선택하기</button>';
-    }else{
-      answer = perfButtons_(i);
-    }
     return '<div class="perf-item" id="perfItem' + i + '">'
       + '<p class="perf-title">' + escapeHtml(it.title) + '</p>'
       + '<p class="perf-score"><b>' + it.score + '</b> / ' + it.max + '점</p>'
@@ -88,7 +91,25 @@ function renderPerfScore_(){
       + (semester ? '' : '<p class="perf-final-note">⚠ 이 점수는 <b>최종 점수가 아니에요.</b> 학기말에 나오는 점수가 최종 점수이고, 그때 점수가 달라질 수 있어요.</p>')
       + '<div class="perf-actions" id="perfActions' + i + '">' + answer + '</div>'
       + '</div>';
-  }).join('') + (semester ? '' : perfTargetHtml_()) + '<button class="btn-logout" style="margin-top:10px;" onclick="closePerfScore_()">닫기</button>';
+  }).join('')
+    + (anySimple && !semester ? '<p class="perf-final-note">⚠ 점수가 이상하면 «이상 있음»을 눌러 주세요. 아직 안 보이는 평가는 채점이 끝나면 여기에 올라와요. 최종 점수는 학기말 성적으로 정해져요.</p>' : '') // v196
+    + (semester ? '' : perfTargetHtml_()) + '<button class="btn-logout" style="margin-top:10px;" onclick="closePerfScore_()">닫기</button>';
+}
+/* v196 — 평가 하나의 응답 칸(버튼·응답 결과·점수 변동). 전엔 renderPerfScore_ 안에 있던 것을 그대로 꺼냄. 점수형은 «글별 점수» 대신 «어디서 감점됐는지»로 안내. */
+function perfAnswerHtml_(it, i){
+  if(perfChanged_(it)){ // v101: 응답한 뒤 점수가 바뀜 → 변동 고지 + 다시 확인
+    return '<p class="perf-changed">🔔 <b>점수가 달라졌어요.</b> 지난번에 확인할 때 ' + it.answeredScore + '점이었는데 지금은 <b>' + it.score + '점</b>이에요. 새 점수를 보고 한 번 더 눌러 주세요.</p>'
+      + perfButtons_(i);
+  }
+  if(it.response){
+    const ok = it.response === '이상 없음';
+    const askNote = perfIsSimple_(it) ? '어디서 감점됐는지는 <b>선생님께 와서 직접 확인해요.</b>' : '글별 점수는 여기서 보여 주지 않아요. <b>선생님께 와서 직접 확인해요.</b>';
+    return '<p class="perf-answer ' + (ok ? 'perf-ok' : 'perf-ask') + '">'
+      + (ok ? '✓ 확인했어요 (이상 없음)' : '✋ 어디서 감점됐는지 확인하고 싶어요 (이상 있음)') + '</p>'
+      + (ok ? '' : '<p class="perf-note">' + askNote + '</p>')
+      + '<button class="btn-logout" onclick="perfShowButtons_(' + i + ')">다시 선택하기</button>';
+  }
+  return perfButtons_(i);
 }
 /* v124 — 본인 수행평가 점수로 «기말고사에서 몇 점이면 A»를 계산해 보여 준다(배점·등급 기준은 config.js GRADE_TARGET).
  * 총점 = 수행 점수/만점×perfWeight + 지필/examMax×examWeight. 필요한 지필 점수는 0.1점 단위로 올림(반올림하면 모자랄 수 있어서). */
