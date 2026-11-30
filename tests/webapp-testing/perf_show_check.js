@@ -140,6 +140,12 @@ const POSTS = [];
   check('점수형 안내는 맨 아래 한 번', (html.match(/아직 안 보이는 평가는/g) || []).length === 1);
   const html2 = await page.evaluate(() => { PERF_HIDDEN = false; PERF_ITEMS = PERF_ITEMS.slice(2); renderPerfScore_(); return document.getElementById('perfBody').innerHTML; });
   check('3학년처럼 패들렛형만이면 띠·새 안내 없음', !/학생에게 안 보여요/.test(html2) && !/아직 안 보이는 평가는/.test(html2));
+  const html3 = await page.evaluate(() => { PERF_ITEMS = [{ title: '역사 포트폴리오', score: 0, max: 30, used: 0, c3: 0, c2: 0, c1: 0, c0: 0, written: 0, note: '', response: '', answeredScore: '' }]; renderPerfScore_(); return document.getElementById('perfBody').innerHTML; });
+  check('3학년 글 0개·0점(30점 만점)은 예전처럼 «10개보다 적어서» 안내', /10개보다 적어서/.test(html3) && !/아직 안 보이는 평가는/.test(html3));
+  await page.evaluate(() => { SESSION = { studentId: '20101', name: '테스트', grade: 2, ban: 1, no: 1 }; perfDescUpdate_(false); });
+  check('2학년 카드 문구 «선생님이 채점한»', /선생님이 채점한 수행평가 점수예요/.test(await page.textContent('#perfDesc')));
+  await page.evaluate(() => { SESSION = { studentId: '30101', name: '테스트', grade: 3, ban: 1, no: 1 }; perfDescUpdate_(false); });
+  check('3학년 카드 문구는 그대로 «쓴 글로 매긴»', /지금까지 쓴 글로 매긴 점수예요/.test(await page.textContent('#perfDesc')));
   check('학생 화면 금지어 0건(확인 전·미확인·검수)', !/확인 전|미확인|검수/.test(html + html2));
   check('페이지 오류 없음', !errs.length, errs.join(' | '));
 

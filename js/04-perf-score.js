@@ -16,12 +16,13 @@ function perfDescUpdate_(published){
   const label = hasSem ? '학기말 성적 확인하기' : '수행평가 점수 확인하기';
   if($('perfLabel')) $('perfLabel').textContent = label;
   if($('perfCard')) $('perfCard').setAttribute('aria-label', label);
-  el.textContent = !hasSem ? base
+  el.textContent = !hasSem ? '선생님이 채점한 수행평가 점수예요.' // v196 — 2학년은 클리포·독서 점수도 있어 «쓴 글로 매긴»이 맞지 않음
     : base + (published ? ' 학기말 성적과 성취도, 공부 길잡이도 여기서 볼 수 있어요.' : ' 학기말 성적이 나오면 성취도와 공부 길잡이도 여기서 볼 수 있어요.');
 }
 let PERF_HIDDEN = false; // v196 — 이 학년 수행평가 점수가 아직 학생에게 비공개(교사 미리보기 띠)
-/* v196 — 패들렛 글쓰기(글 개수로 매긴 점수)가 아닌 평가: 2학년 클리포·독서처럼 점수만 올린 행(작성·반영 글 수가 0). */
-function perfIsSimple_(it){ return !(Number(it.written) > 0) && !(Number(it.used) > 0); }
+/* v196 — 패들렛 글쓰기(글 개수로 매긴 점수)가 아닌 평가: 2학년 클리포·독서처럼 점수만 올린 행(작성·반영 글 수가 0).
+ * 패들렛형은 늘 30점 만점(10회×3)이라, 글을 하나도 안 쓴 3학년 학생(글 0·0점)은 만점 30으로 가려 예전 «10개보다 적어서» 안내를 그대로 보인다(검토 2026-11-30). */
+function perfIsSimple_(it){ return !(Number(it.written) > 0) && !(Number(it.used) > 0) && Number(it.max) !== 30; }
 let PERF_EXAMS = []; // v136 — 지필평가 점수·단원별 점수·개별 피드백(교사가 올리고 공개했을 때만 내려온다)
 async function openPerfScore(){
   const body = $('perfBody'), btn = $('perfOpenBtn');

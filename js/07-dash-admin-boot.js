@@ -214,7 +214,7 @@ function gradesPaintYear_(){
 function gradesRenderAll_(){
   gradesPaintYear_();
   // 현황 조회가 실패한 채면 오류·«다시 시도»를 덮지 않는다(검토 2026-11-23 재현: 학년을 바꾸면 «점수 없음»으로 덮였음). 미응시자만 학년에 맞춘다
-  if(DASH_LOAD.grades === 'error'){ perfMissingRender_(); return; }
+  if(DASH_LOAD.grades === 'error'){ perfMissingRender_(); perfShowRender_(); return; } // v196 — 오류면 공개 띠도 숨김(옛 학년 띠가 남지 않게)
   dashRenderSemAdmin_(); dashRenderPerfStatus_(); perfMissingRender_(); gradesRenderTodo_(); perfShowRender_();
 }
 /* ── 수행평가 점수 학년별 공개 (v196, 2026-11-30) — 효니 «점수는 미리 넣고 공개는 내일». 백엔드 PERF_SCORE_SHOW(학년별 ON/OFF, 없는 학년 = ON).
@@ -1301,7 +1301,7 @@ function dashClearSession_(){
   DASH_ROLE = 'full'; dashApplyRole_(); // v195 — 강사 화면에서 나가면 탭·숨김을 되돌린다(다음 로그인은 enterDash가 다시 정함)
   ROWS = []; FEEDBACKS = []; CLASS_FEEDBACKS = []; QUESTIONS = []; MESSAGES = [];
   DASH_STUDENT_ORDER = []; openDetailSid = null; PP_RECENT = [];
-  PA_DATA = null; PERF_ADMIN_ROWS = []; PERF_MISSING_LAST = null; CK_ADMIN_CACHE = null; PERF_SHOW = {}; // v175: 미응시자 명단도 비움 · v196 공개 상태도
+  PA_DATA = null; PERF_ADMIN_ROWS = []; PERF_MISSING_LAST = null; CK_ADMIN_CACHE = null; PERF_SHOW = {}; if($('perfShowCard')){ $('perfShowCard').style.display = 'none'; $('perfShowCard').innerHTML = ''; } // v175: 미응시자 명단도 비움 · v196 공개 상태·띠도
   if(typeof ctAutoStop_ === 'function') ctAutoStop_();
   if(typeof tdStop_ === 'function') tdStop_();
   if(typeof helpDashStop_ === 'function') helpDashStop_(); // v177 — 도움 요청 읽기 멈춤·숫자·창 제목 지움
