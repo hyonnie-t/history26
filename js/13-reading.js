@@ -1,6 +1,8 @@
 /* ══════════════ 교과 독서기록장 (v189, 2026-11-24) ══════════════
  * 2027 1학기 교과 독서. 독서로(read365)는 공개 API·교사 일괄 등록이 없어(2026-11-24 확인) 공식 기록은 학생이 독서로에 직접 붙이고,
- * 여기는 수업 활동 기록(밑줄·내 질문·한 줄 평·150자 글)과 교사 채점 보조다. 백엔드 history26_backend `99_reading.gs`(v192).
+ * 여기는 수업 활동 기록과 교사 채점 보조다. 백엔드 history26_backend `99_reading.gs`(v192, 칸은 v198).
+ * (v198) 칸은 효니 종이 «역사 독서 기록장»과 같다: 책 제목·읽은 날짜·읽은 쪽수(최소 10쪽)·한 문장·새로 안 역사적 사실·선택 질문(①~⑥ 번호+답).
+ *   v192 옛 칸(밑줄·내 질문·한 줄 평·150자 글)으로 쓴 기록은 «예전 칸에 쓴 내용»으로 읽기만 — 고쳐 저장해도 옛 칸은 안 보내 그대로 남는다.
  * 학생: 포털 상단 탭 «📚 독서기록장»(#qpReading). 탭을 열 때만 mode=readingMine을 읽는다(로그인 묶음 studentBoot엔 안 넣음 — 로그인 조회 수 그대로).
  *   새로 쓰기·고치기 = action=readingSave(기록ID는 이 화면이 만들어 재시도에도 같은 값 → 백엔드 upsert라 행이 하나), 지우기 = readingDelete(상태만 바꿈).
  *   PREVIEW_MODE(교사 미리보기)에서는 읽지도 쓰지도 않는다. 학생 화면에는 교사 판정(인정·보류·메모)을 아예 받지도 그리지도 않는다.
@@ -13,8 +15,19 @@ const READING_FROM = '2027-03-01';   // 학생 탭이 보이기 시작하는 날
 const READING_EARLY_BANS = ['201', '202', '203', '204']; // 그 전에도 먼저 여는 반(학년+반 두 자리). 2026-11-24 효니 «1~4반(2학년)만» — 종이 독서기록장을 옮겨 적어 교과독서 증빙으로
 const READING_TARGET = 5;            // 채점에 들어가는 최대 회차(인정 회당 2점, 최대 5회 = 10점)
 const READING_POINT = 2;
-const READING_ESSAY_GOAL = 150;      // 글 목표 글자 수(인정 후보 기준과 같음)
-const READING_MAX = { title: 100, author: 60, under: 300, q: 200, review: 100, essay: 400 }; // 백엔드 READING_LIMITS와 같게
+const READING_ESSAY_GOAL = 150;      // (v192 옛 칸) 글 목표 글자 수 — 옛 기록의 인정 후보 기준에만 남김
+const READING_MAX = { title: 100, author: 60, under: 300, q: 200, review: 100, essay: 400, summary: 200, fact: 300, answer: 400 }; // 백엔드 READING_LIMITS와 같게
+/* v198(2026-11-30) 효니 종이 «역사 독서 기록장»(학교업무 2학년 세계사 «역사 독서 기록장.hwpx»)과 같은 칸·순서·문구.
+ * 효니 말 «독서기록장 양식은 포털 폼 자체를 종이 양식과 맞춰야 함». 옛 칸(밑줄·질문·한 줄 평·글)으로 쓴 기록은 지우지 않고 읽기로 보인다. */
+const READING_MIN_PAGES = 10;        // 종이 «읽은 쪽수(최소 10쪽)» — 인정 후보 기준
+const READING_CHOICES = [            // 종이 «선택 질문 6가지» 그대로(번호 = 1~6, 백엔드 선택질문 열)
+  '오늘 읽은 내용에서 가장 인상 깊었던 사건, 인물, 또는 장면은?',
+  '오늘 읽은 역사적 사건이 일어난 이유는 무엇일까?',
+  '오늘 읽은 역사적 사건 이후 사람들의 삶은 어떻게 달라졌을까?',
+  '읽으면서 생긴 궁금증이나 의문을 한 가지 써보자',
+  '내가 그 시대에 살았다면 어떤 선택을 했을까? 그 이유는?',
+  '오늘 읽은 내용이 지금 우리의 삶과 연결되는 점이 있을까?'];
+const READING_NUM = ['', '①', '②', '③', '④', '⑤', '⑥'];
 const READING_SITE = 'https://read365.edunet.net/';
 const RD = { sid: '', state: 'idle', records: [], books: [], err: '', editId: '', isNew: false, busy: false, delId: '' };
 const RDA = { state: 'idle', data: null, err: '', grade: '', ban: 'mine', pending: {}, open: {}, busy: false, bookPreview: null, cand: null };
@@ -23,6 +36,20 @@ function rdEsc_(s){ return escapeHtml(s == null ? '' : s); }
 function rdToday_(){ const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function rdLen_(s){ return Array.from(String(s || '').replace(/\s+/g, ' ').trim()).length; }
 function rdBookLabel_(title, author){ return String(title || '') + (author ? '(' + author + ')' : ''); }
+/* v198 — 읽은 쪽수: 새 칸 pages, 옛 기록은 시작~끝쪽에서 센다 */
+function rdPages_(r){
+  const n = Number(r && r.pages);
+  if(n > 0) return n;
+  const a = Number(r && r.pageFrom), b = Number(r && r.pageTo);
+  return (a > 0 && b >= a) ? b - a + 1 : 0;
+}
+function rdPageText_(r){
+  if(Number(r.pages) > 0) return r.pages + '쪽';
+  if(r.pageFrom || r.pageTo) return (r.pageFrom || '') + (r.pageTo ? '~' + r.pageTo : '') + '쪽';
+  return '';
+}
+function rdChoiceText_(n){ n = Number(n); return (n >= 1 && n <= 6) ? READING_NUM[n] + ' ' + READING_CHOICES[n - 1] : ''; }
+function rdIsLegacy_(r){ return !!(r && (r.underline || r.question || r.review || r.essay)); }
 
 /* ── 학생 ── */
 function readingTabVisible_(){
@@ -92,7 +119,7 @@ function readingRender_(){
     + '<a class="btn btn-sm btn-ghost" href="' + READING_SITE + '" target="_blank" rel="noopener">📖 독서로 열기</a>'
     + (RD.state === 'ready' && !RD.editId ? '<button type="button" class="btn btn-sm btn-ghost" onclick="readingLoad_()" aria-label="내 독서 기록 새로 불러오기">↻</button>' : '') + '</div>'; // 다른 기기에서 쓴 기록 다시 읽기
   if(RD.state === 'preview'){
-    box.innerHTML = '<p class="q-hint">미리보기에서는 독서 기록을 불러오거나 저장하지 않아요. 학생은 여기서 책 한 권을 읽을 때마다 밑줄·질문·한 줄 평·150자 글을 쓰고, «독서로에 옮겨 적기»로 복사해 독서로에 붙여요.</p>' + links;
+    box.innerHTML = '<p class="q-hint">미리보기에서는 독서 기록을 불러오거나 저장하지 않아요. 학생은 여기서 읽을 때마다 종이 «역사 독서 기록장»과 같은 칸(책 제목·읽은 날짜·읽은 쪽수·한 문장·새로 알게 된 역사적 사실·선택 질문)을 쓰고, «독서로에 옮겨 적기»로 복사해 독서로에 붙여요.</p>' + links;
     return;
   }
   if(RD.state === 'loading' || RD.state === 'idle'){ box.innerHTML = '<p class="q-hint">불러오는 중…</p>'; return; }
@@ -110,23 +137,36 @@ function readingRender_(){
   box.innerHTML = html;
   if(RD.editId) readingFormAfter_();
 }
+function rdBlock_(label, text){ return text ? '<div class="rd-block"><p class="rd-block-label">' + rdEsc_(label) + '</p><p class="rd-block-text">' + rdEsc_(text) + '</p></div>' : ''; }
+/* 옛 칸(v192) 내용 — 옛 기록에만 있다. 지우지 않고 읽기로만 */
+function rdLegacyHtml_(r){
+  if(!rdIsLegacy_(r)) return '';
+  return '<div class="rd-legacy"><p class="rd-legacy-label">예전 칸에 쓴 내용</p>'
+    + rdBlock_('밑줄 친 문장', r.underline) + rdBlock_('내가 만든 질문', r.question) + rdBlock_('한 줄 평', r.review) + rdBlock_('내 글', r.essay) + '</div>';
+}
 function readingCardHtml_(r){
-  const page = (r.pageFrom || r.pageTo) ? ' · ' + (r.pageFrom || '') + (r.pageTo ? '~' + r.pageTo : '') + '쪽' : '';
-  const block = (label, text) => text ? '<div class="rd-block"><p class="rd-block-label">' + label + '</p><p class="rd-block-text">' + rdEsc_(text) + '</p></div>' : '';
+  const page = rdPageText_(r);
+  const lead = r.summary || r.review || ''; // 맨 위 한 줄 = 한 문장(옛 기록은 한 줄 평)
   return '<article class="rd-card' + (RD.editId === r.id ? ' is-editing' : '') + '">'
     + '<p class="rd-card-title"><b>' + rdEsc_(r.title) + '</b>' + (r.author ? ' <span>' + rdEsc_(r.author) + '</span>' : '') + '</p>'
-    + '<p class="rd-meta">' + rdEsc_(r.date || '') + page + (r.essay ? ' · 글 ' + rdLen_(r.essay) + '자' : '') + '</p>'
-    + (r.review ? '<p class="rd-review">' + rdEsc_(r.review) + '</p>' : '')
+    + '<p class="rd-meta">' + rdEsc_(r.date || '') + (page ? ' · ' + rdEsc_(page) : '') + '</p>'
+    + (lead ? '<p class="rd-review">' + rdEsc_(lead) + '</p>' : '')
     + '<button type="button" class="btn btn-sm" onclick="readingCopy_(\'' + rdEsc_(r.id) + '\')">📋 독서로에 옮겨 적기</button>'
     + '<details class="rd-more"><summary>내 기록 펼쳐 보기</summary>'
-    + block('✏️ 밑줄 친 문장', r.underline) + block('❓ 내가 만든 질문', r.question) + block('📝 내 글', r.essay)
+    + rdBlock_('오늘 새롭게 알게 된 역사적 사실', r.fact) + rdBlock_(r.choice ? '선택 질문 ' + rdChoiceText_(r.choice) : '선택 질문', r.answer)
+    + (r.summary ? rdLegacyHtml_(r) : rdLegacyHtml_(Object.assign({}, r, { review: '' }))) // 한 줄 평을 맨 위에 보였으면 다시 안 보임
     + '<div class="rd-card-actions"><button type="button" class="btn btn-sm btn-ghost" onclick="readingEdit_(\'' + rdEsc_(r.id) + '\')">고치기</button>'
     + '<button type="button" class="btn btn-sm btn-ghost" onclick="readingAskDelete_(\'' + rdEsc_(r.id) + '\')">지우기</button></div>'
     + '</details></article>';
 }
-/* 독서로 «독서활동» 감상 칸에 붙일 글: 1줄 도서명(저자), 다음 줄 내 글(없으면 한 줄 평) */
+/* 독서로 «독서활동» 감상 칸에 붙일 글: 1줄 도서명(저자), 다음 줄부터 종이 양식 칸(v198). 새 칸이 비었으면 옛 칸(글·한 줄 평·밑줄·질문) */
 function readingCopyText_(r){
-  return rdBookLabel_(r.title, r.author) + '\n' + (r.essay || r.review || r.underline || r.question || '');
+  const lines = [];
+  if(r.summary) lines.push(r.summary);
+  if(r.fact) lines.push('새롭게 알게 된 역사적 사실: ' + r.fact);
+  if(r.answer){ if(r.choice) lines.push(READING_CHOICES[r.choice - 1]); lines.push(r.answer); }
+  if(!lines.length) lines.push(r.essay || r.review || r.underline || r.question || '');
+  return rdBookLabel_(r.title, r.author) + '\n' + lines.join('\n');
 }
 async function readingCopy_(id){
   const r = RD.records.find(x => x.id === id);
@@ -156,51 +196,42 @@ function readingCancel_(){
   RD.editId = ''; RD.isNew = false;
   readingRender_();
 }
+/* v198 — 종이 «역사 독서 기록장» 칸·순서·문구 그대로: 책 제목 / 읽은 날짜·읽은 쪽수(최소 10쪽) / 한 문장 / 새로 안 역사적 사실 / 선택 질문(번호 고르기 + 답).
+ * 선생님 추천 책은 제목 칸 자동 완성(datalist)으로만 — 칸 수는 종이와 같게. 고르면 지은이는 몰래 같이 저장(반별 «도서명(저자)» CSV·올해의 역사책 투표용). */
 function readingFormHtml_(){
-  const opts = RD.books.map((b, i) => '<option value="' + i + '">' + rdEsc_(rdBookLabel_(b.title, b.author)) + '</option>').join('');
+  const books = RD.books.map(b => '<option value="' + rdEsc_(b.title) + '">' + rdEsc_(b.author || '') + '</option>').join('');
+  const rec = RD.isNew ? null : (RD.records.find(x => x.id === RD.editId) || null);
+  const opts = READING_CHOICES.map((q, i) => '<option value="' + (i + 1) + '">' + READING_NUM[i + 1] + ' ' + rdEsc_(q) + '</option>').join('');
   return '<form class="rd-form" id="rdForm" onsubmit="event.preventDefault(); readingSave_();" oninput="readingFormInput_()">'
-    + '<p class="rd-form-title">' + (RD.isNew ? '✍️ 새 독서 기록' : '✍️ 기록 고치기') + '</p>'
-    + (RD.books.length ? '<label class="rd-label" for="rdBook">선생님 추천 책</label><select id="rdBook" onchange="readingPickBook_()"><option value="">목록에 없는 책 — 직접 쓰기</option>' + opts + '</select>' : '')
-    + '<div class="rd-row"><div><label class="rd-label" for="rdTitle">책 제목 <small>(꼭)</small></label><input type="text" id="rdTitle" maxlength="' + READING_MAX.title + '" autocomplete="off"></div>'
-    + '<div><label class="rd-label" for="rdAuthor">지은이</label><input type="text" id="rdAuthor" maxlength="' + READING_MAX.author + '" autocomplete="off"></div></div>'
-    + '<div class="rd-row rd-row-3"><div><label class="rd-label" for="rdDate">읽은 날</label><input type="date" id="rdDate"></div>'
-    + '<div><label class="rd-label" for="rdP1">몇 쪽부터</label><input type="number" id="rdP1" min="1" max="9999" inputmode="numeric"></div>'
-    + '<div><label class="rd-label" for="rdP2">몇 쪽까지</label><input type="number" id="rdP2" min="1" max="9999" inputmode="numeric"></div></div>'
-    + '<label class="rd-label" for="rdUnder">✏️ 밑줄 친 문장 <small>(책에서 그대로 옮겨요)</small></label><textarea id="rdUnder" rows="2" maxlength="' + READING_MAX.under + '"></textarea>'
-    + '<label class="rd-label" for="rdQ">❓ 내가 만든 질문</label><textarea id="rdQ" rows="2" maxlength="' + READING_MAX.q + '"></textarea>'
-    + '<label class="rd-label" for="rdReview">💬 한 줄 평</label><input type="text" id="rdReview" maxlength="' + READING_MAX.review + '" autocomplete="off">'
-    + '<label class="rd-label" for="rdEssay">📝 내 글 <small>(' + READING_ESSAY_GOAL + '자쯤)</small></label><textarea id="rdEssay" rows="5" maxlength="' + READING_MAX.essay + '"></textarea>'
-    + '<p class="rd-cnt" id="rdEssayCnt" aria-live="polite"></p>'
+    + '<p class="rd-form-title">' + (RD.isNew ? '✍️ 역사 독서 기록장' : '✍️ 기록 고치기') + '</p>'
+    + '<label class="rd-label" for="rdTitle">책 제목</label><input type="text" id="rdTitle" maxlength="' + READING_MAX.title + '" autocomplete="off"' + (books ? ' list="rdBookList"' : '') + '>'
+    + (books ? '<datalist id="rdBookList">' + books + '</datalist>' : '')
+    + '<div class="rd-row"><div><label class="rd-label" for="rdDate">읽은 날짜</label><input type="date" id="rdDate"></div>'
+    + '<div><label class="rd-label" for="rdPages">읽은 쪽수 <small>(최소 ' + READING_MIN_PAGES + '쪽)</small></label><input type="number" id="rdPages" min="1" max="9999" inputmode="numeric"></div></div>'
+    + '<p class="rd-cnt" id="rdPagesCnt" aria-live="polite"></p>'
+    + '<label class="rd-label" for="rdSummary">오늘 읽은 내용을 한 문장으로 말해보자</label><textarea id="rdSummary" rows="2" maxlength="' + READING_MAX.summary + '"></textarea>'
+    + '<label class="rd-label" for="rdFact">오늘 새롭게 알게 된 역사적 사실은?</label><textarea id="rdFact" rows="3" maxlength="' + READING_MAX.fact + '"></textarea>'
+    + '<label class="rd-label" for="rdChoice">선택 질문 <small>(번호 고르고 답하기)</small></label><select id="rdChoice"><option value="">번호 고르기</option>' + opts + '</select>'
+    + '<p class="rd-choice-q" id="rdChoiceQ" aria-live="polite"></p>'
+    + '<textarea id="rdAnswer" rows="4" maxlength="' + READING_MAX.answer + '" aria-label="선택 질문 답"></textarea>'
+    + (rec && rdIsLegacy_(rec) ? rdLegacyHtml_(rec).replace('예전 칸에 쓴 내용', '예전 칸에 쓴 내용 — 지워지지 않고 남아요') : '')
     + '<p class="rd-form-err" id="rdFormErr" role="alert"></p>'
     + '<div class="rd-form-actions"><button type="submit" class="btn" id="rdSaveBtn">저장하기</button><button type="button" class="btn btn-ghost" onclick="readingCancel_()">그만 쓰기</button></div>'
     + '</form>';
 }
-const RD_FIELDS = [['title', 'rdTitle'], ['author', 'rdAuthor'], ['date', 'rdDate'], ['pageFrom', 'rdP1'], ['pageTo', 'rdP2'], ['underline', 'rdUnder'], ['question', 'rdQ'], ['review', 'rdReview'], ['essay', 'rdEssay']];
+const RD_FIELDS = [['title', 'rdTitle'], ['date', 'rdDate'], ['pages', 'rdPages'], ['summary', 'rdSummary'], ['fact', 'rdFact'], ['choice', 'rdChoice'], ['answer', 'rdAnswer']];
 function readingFormAfter_(){
   const d = readingDraftGet_();
   let src = null;
   const rec = RD.isNew ? null : (RD.records.find(x => x.id === RD.editId) || null);
-  // 쓰던 것 이어서 — 단 고치기는 그 뒤 다른 기기에서 저장된 것보다 오래된 초안이면 버린다(검토 지적)
+  // 쓰던 것 이어서 — 단 고치기는 그 뒤 다른 기기에서 저장된 것보다 오래된 초안이면 버린다(검토 지적). v198: 옛 칸 초안(v192)은 키가 달라 빈칸으로
   if(d && d.id === RD.editId && (!rec || !rec.updatedAt || (d.at && d.at > Date.parse(rec.updatedAt)))) src = d.v;
-  else src = rec;
-  RD_FIELDS.forEach(([k, id]) => { const el = $(id); if(el) el.value = (src && src[k] != null) ? src[k] : ''; });
+  else if(rec) src = Object.assign({}, rec, { pages: rdPages_(rec) || '' }); // 옛 기록은 시작~끝쪽으로 쪽수를 채워 둔다
+  RD_FIELDS.forEach(([k, id]) => { const el = $(id); if(el) el.value = (src && src[k] != null && src[k] !== 0) ? String(src[k]) : ''; });
   if(!$('rdDate').value) $('rdDate').value = rdToday_();
-  if($('rdBook')){
-    const t = $('rdTitle').value.trim();
-    const i = RD.books.findIndex(b => b.title === t);
-    $('rdBook').value = i >= 0 ? String(i) : '';
-  }
-  readingEssayCount_();
+  readingFormHints_();
   const form = $('rdForm');
   if(form && form.scrollIntoView) form.scrollIntoView({ block: 'start', behavior: 'smooth' });
-}
-function readingPickBook_(){
-  const i = $('rdBook').value;
-  if(i === '') return;
-  const b = RD.books[Number(i)];
-  if(!b) return;
-  $('rdTitle').value = b.title; $('rdAuthor').value = b.author || '';
-  readingFormInput_();
 }
 function readingFormVals_(){
   const v = {};
@@ -208,15 +239,28 @@ function readingFormVals_(){
   return v;
 }
 function readingFormInput_(){
-  readingEssayCount_();
+  readingFormHints_();
+  const err = $('rdFormErr'); if(err) err.textContent = ''; // 고치는 중엔 지난 안내를 지운다
   readingDraftSet_({ id: RD.editId, isNew: RD.isNew, at: Date.now(), v: readingFormVals_() });
 }
-function readingEssayCount_(){
-  const el = $('rdEssayCnt');
-  if(!el) return;
-  const n = rdLen_($('rdEssay').value);
-  el.textContent = n + '자 / ' + READING_ESSAY_GOAL + '자' + (n >= READING_ESSAY_GOAL ? ' ✓' : '');
-  el.classList.toggle('is-done', n >= READING_ESSAY_GOAL);
+/* 쪽수 안내(10쪽 넘으면 ✓)·고른 선택 질문 문구 */
+function readingFormHints_(){
+  const pc = $('rdPagesCnt');
+  if(pc){
+    const n = Number($('rdPages').value) || 0;
+    pc.textContent = n ? (n >= READING_MIN_PAGES ? n + '쪽 ✓' : '최소 ' + READING_MIN_PAGES + '쪽이에요 (지금 ' + n + '쪽)') : '';
+    pc.classList.toggle('is-done', n >= READING_MIN_PAGES);
+  }
+  const q = $('rdChoiceQ');
+  if(q){ const c = Number($('rdChoice').value); q.textContent = c ? READING_NUM[c] + ' ' + READING_CHOICES[c - 1] : '번호를 고르면 질문이 여기 나와요. 답은 아래 칸에 써요.'; q.classList.toggle('is-on', !!c); }
+}
+/* 지은이: 추천 책과 제목이 같으면 그 지은이, 고치는 기록의 제목이 그대로면 원래 지은이, 아니면 빈칸 */
+function readingAuthorFor_(title){
+  const t = String(title || '').trim();
+  const b = RD.books.find(x => String(x.title || '').trim() === t);
+  if(b) return b.author || '';
+  const rec = RD.isNew ? null : RD.records.find(x => x.id === RD.editId);
+  return (rec && String(rec.title || '').trim() === t) ? (rec.author || '') : '';
 }
 async function readingSave_(){
   if(PREVIEW_MODE){ showToast('미리보기 모드예요 — 실제로 기록되지 않아요.'); return; }
@@ -225,7 +269,11 @@ async function readingSave_(){
   const err = $('rdFormErr');
   err.textContent = '';
   if(!v.title.trim()){ err.textContent = '책 제목을 써 주세요.'; $('rdTitle').focus(); return; }
-  if(!v.underline.trim() && !v.question.trim() && !v.review.trim() && !v.essay.trim()){ err.textContent = '밑줄·질문·한 줄 평·글 중 하나는 써 주세요.'; $('rdUnder').focus(); return; }
+  if(v.choice && !v.answer.trim()){ err.textContent = '고른 선택 질문에 답을 써 주세요.'; $('rdAnswer').focus(); return; }
+  if(!v.choice && v.answer.trim()){ err.textContent = '선택 질문 번호를 골라 주세요.'; $('rdChoice').focus(); return; }
+  const rec0 = RD.isNew ? null : RD.records.find(x => x.id === RD.editId);
+  if(!v.summary.trim() && !v.fact.trim() && !v.answer.trim() && !rdIsLegacy_(rec0)){ err.textContent = '한 문장·새로 알게 된 사실·선택 질문 답 중 하나는 써 주세요.'; $('rdSummary').focus(); return; }
+  v.author = readingAuthorFor_(v.title);
   const btn = $('rdSaveBtn');
   RD.busy = true; btn.disabled = true; btn.textContent = '저장하는 중…';
   const sid = SESSION.studentId;
@@ -324,7 +372,11 @@ function rdaBanName_(k){ return Number(k.slice(0, 1)) + '학년 ' + Number(k.sli
 function rdaInBan_(sid){ const g = rdaGrade_(); return sid.charAt(0) === g && sid.slice(3) !== '99' && banMatches_(RDA.ban, g, Number(sid.slice(1, 3))); } // 99번 = «학생 화면 테스트» 계정(검토 지적) — 현황·채점·CSV에서 뺀다
 /* 판정은 아직 저장 안 한 것(pending)을 먼저 본다 */
 function rdaJudge_(r){ return Object.prototype.hasOwnProperty.call(RDA.pending, r.id) ? RDA.pending[r.id] : (r.judge || ''); }
-function rdaIsCandidate_(r){ return !r.judge && !!String(r.underline || '').trim() && !!String(r.question || '').trim() && rdLen_(r.essay) >= READING_ESSAY_GOAL; }
+/* 인정 후보(v198): 종이 양식 칸 — 한 문장·새 사실·선택 질문(번호+답)이 다 있고 읽은 쪽수 10쪽 이상.
+ * 옛 칸(v192)으로 쓴 기록은 옛 기준(밑줄·질문 + 글 150자)도 그대로 후보 */
+function rdaPaperOk_(r){ const t = x => !!String(x || '').trim(); return t(r.summary) && t(r.fact) && Number(r.choice) >= 1 && t(r.answer) && rdPages_(r) >= READING_MIN_PAGES; }
+function rdaLegacyOk_(r){ return !!String(r.underline || '').trim() && !!String(r.question || '').trim() && rdLen_(r.essay) >= READING_ESSAY_GOAL; }
+function rdaIsCandidate_(r){ return !r.judge && (rdaPaperOk_(r) || rdaLegacyOk_(r)); }
 function rdaEditedAfter_(r){ return !!(r.judge && r.judgedAt && r.updatedAt && Date.parse(r.updatedAt) > Date.parse(r.judgedAt) + 1000); }
 function rdaScore_(n){ return Math.min(n, READING_TARGET) * READING_POINT; }
 /* 고른 학년·반의 학생별 묶음 [{sid, name, recs, books, ok, hold}] — 명단(roster)에 없는 기록 학생도 넣는다 */
@@ -457,12 +509,12 @@ function rdaCandHtml_(cands){
   if(!RDA.cand) RDA.cand = {};
   cands.forEach(r => { if(!(r.id in RDA.cand)) RDA.cand[r.id] = true; });
   const picked = cands.filter(r => RDA.cand[r.id]).length;
-  return '<section class="dash-card" id="rdaCandCard"><h2 class="dash-card-title">✅ 인정 후보 <small>밑줄·질문이 있고 글이 ' + READING_ESSAY_GOAL + '자 넘는 기록 — 골라서 한 번에</small></h2>'
+  return '<section class="dash-card" id="rdaCandCard"><h2 class="dash-card-title">✅ 인정 후보 <small>한 문장·새 사실·선택 질문 답이 다 있고 ' + READING_MIN_PAGES + '쪽 넘게 읽은 기록(예전 칸 기록은 밑줄·질문·글 ' + READING_ESSAY_GOAL + '자) — 골라서 한 번에</small></h2>'
     + (cands.length ? '<div class="rd-cand-tools"><button type="button" class="btn btn-sm" onclick="rdaJudgeCands_(\'인정\')"' + (RDA.busy || !picked ? ' disabled' : '') + '>고른 ' + picked + '개 인정</button>'
       + '<button type="button" class="btn btn-sm btn-ghost" onclick="rdaJudgeCands_(\'보류\')"' + (RDA.busy || !picked ? ' disabled' : '') + '>고른 ' + picked + '개 보류</button>'
       + '<button type="button" class="btn btn-sm btn-ghost" onclick="rdaCandAll_(' + (picked < cands.length) + ')">' + (picked < cands.length ? '모두 고르기' : '모두 빼기') + '</button></div>'
       + '<ul class="rd-cand">' + cands.map(r => '<li><label><input type="checkbox"' + (RDA.cand[r.id] ? ' checked' : '') + ' onchange="rdaCandPick_(\'' + rdEsc_(r.id) + '\', this.checked)">'
-        + '<span><b>' + rdEsc_(Number(r.studentId.slice(3)) + '번 ' + r.studentName) + '</b> · ' + rdEsc_(rdBookLabel_(r.title, r.author)) + ' · 글 ' + rdLen_(r.essay) + '자</span></label>'
+        + '<span><b>' + rdEsc_(Number(r.studentId.slice(3)) + '번 ' + r.studentName) + '</b> · ' + rdEsc_(rdBookLabel_(r.title, r.author)) + (rdaPaperOk_(r) ? ' · ' + rdPages_(r) + '쪽' : ' · 글 ' + rdLen_(r.essay) + '자') + '</span></label>'
         + '<details><summary>내용 보기</summary>' + rdaRecDetail_(r) + '</details></li>').join('') + '</ul>'
       : '<p class="dash-hint">지금 인정 후보가 없어요. 판정은 아래 «학생별»에서도 바꿀 수 있어요.</p>')
     + '</section>';
@@ -471,8 +523,10 @@ function rdaCandPick_(id, on){ if(RDA.cand) RDA.cand[id] = on; rdaRender_(); }
 function rdaCandAll_(on){ Object.keys(RDA.cand || {}).forEach(id => { RDA.cand[id] = on; }); rdaRender_(); }
 function rdaRecDetail_(r){
   const b = (label, t) => t ? '<p class="rd-d"><span>' + label + '</span>' + rdEsc_(t) + '</p>' : '';
-  return '<div class="rd-detail">' + b('날짜·쪽', (r.date || '') + ((r.pageFrom || r.pageTo) ? ' · ' + (r.pageFrom || '') + '~' + (r.pageTo || '') + '쪽' : ''))
-    + b('밑줄', r.underline) + b('질문', r.question) + b('한 줄 평', r.review) + b('글', r.essay) + b('교사 메모', r.memo) + '</div>';
+  const page = rdPageText_(r);
+  return '<div class="rd-detail">' + b('날짜·쪽', (r.date || '') + (page ? ' · ' + page : ''))
+    + b('한 문장', r.summary) + b('새로 안 사실', r.fact) + b(r.choice ? '선택 ' + READING_NUM[r.choice] : '선택 질문', r.answer ? (r.choice ? READING_CHOICES[r.choice - 1] + ' → ' : '') + r.answer : '')
+    + b('밑줄', r.underline) + b('질문', r.question) + b('한 줄 평', r.review) + b('글', r.essay) + b('교사 메모', r.memo) + '</div>'; // v198 새 칸 먼저, 옛 칸(v192)은 있는 기록만
 }
 function rdaStuRowHtml_(s){
   const open = !!RDA.open[s.sid];
@@ -535,9 +589,12 @@ function rdaCsv_(kind){
     header = ['학번', '이름', '권수', '독서 목록(도서명(저자))'];
     rows = studs.filter(s => s.recs.length).map(s => [s.sid, s.name, s.books.length, s.books.join(', ')]);
   } else if(kind === 'records'){
-    header = ['학번', '이름', '회차', '도서명', '저자', 'ISBN', '읽은 날', '시작쪽', '끝쪽', '밑줄', '내 질문', '한 줄 평', '글', '글자 수', '판정', '교사 메모', '작성', '수정'];
+    // v198: 종이 양식 칸을 앞에, 옛 칸(v192)은 뒤에(옛 기록만 채워짐)
+    header = ['학번', '이름', '회차', '도서명', '저자', '읽은 날짜', '읽은 쪽수', '한 문장', '새로 안 역사적 사실', '선택 질문', '선택 질문 답', '판정', '교사 메모', '작성', '수정',
+      '(예전) 시작쪽', '(예전) 끝쪽', '(예전) 밑줄', '(예전) 내 질문', '(예전) 한 줄 평', '(예전) 글', 'ISBN'];
     rows = [];
-    studs.forEach(s => s.recs.forEach((r, i) => rows.push([s.sid, s.name, i + 1, r.title, r.author, r.isbn, r.date, r.pageFrom, r.pageTo, r.underline, r.question, r.review, r.essay, rdLen_(r.essay), r.judge, r.memo, r.createdAt, r.updatedAt])));
+    studs.forEach(s => s.recs.forEach((r, i) => rows.push([s.sid, s.name, i + 1, r.title, r.author, r.date, rdPages_(r) || '', r.summary, r.fact, rdChoiceText_(r.choice), r.answer, r.judge, r.memo, r.createdAt, r.updatedAt,
+      r.pageFrom, r.pageTo, r.underline, r.question, r.review, r.essay, r.isbn])));
   } else {
     header = ['학번', '이름', '평가명', '점수', '만점', '인정 수', '기록 수', '보류 수'];
     rows = studs.map(s => [s.sid, s.name, '교과 독서', rdaScore_(savedOk(s)), rdaScore_(READING_TARGET), savedOk(s), s.recs.length, s.recs.filter(r => r.judge === '보류').length]);
