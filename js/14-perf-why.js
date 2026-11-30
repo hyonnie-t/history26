@@ -7,7 +7,10 @@
  * 로드 시점 코드는 상태 객체뿐(07 뒤·08 앞). */
 /* ①②③ 동그라미 숫자는 포털 글꼴에서 ⓘ처럼 깨져 보여(11-30 캡처) 화면에서만 (1)(2)(3)으로 바꾼다 */
 function pwE_(s){ return escapeHtml(String(s == null ? '' : s).replace(/[①-⑳]/g, c => '(' + (c.charCodeAt(0) - 0x245F) + ')')); }
-const PW = { open:false, ban:'', sid:'', view:'one', cache:{}, bans:[], loading:'' };
+const PW = { open:false, ban:'', sid:'', view:'one', cache:{}, bans:[], loading:'', gen:0 }; // gen: 로그아웃 때 올려 늦게 온 응답을 버림(검토 지적 2)
+/* onclick 안에 넣는 값은 글자 종류를 좁힌다 — escapeHtml의 &#39;는 속성을 읽을 때 다시 '가 돼 JS 문자열을 빠져나온다(검토 지적 1) */
+const pwId_ = v => String(v == null ? '' : v).replace(/[^0-9]/g, '');
+const pwKey_ = v => String(v == null ? '' : v).replace(/[^A-Za-z0-9_]/g, '');
 
 function pwRoot_(){
   let m = $('pwView');
@@ -63,7 +66,7 @@ function pwClose_(){
   document.body.classList.remove('why-open');
 }
 /* 로그아웃(dashClearSession_)·학년 바꾸기 때 비움 */
-function perfWhyClear_(){ PW.cache = {}; PW.bans = []; PW.sid = ''; PW.ban = ''; pwClose_(); }
+function perfWhyClear_(){ PW.gen++; PW.cache = {}; PW.bans = []; PW.sid = ''; PW.ban = ''; PW.view = 'one'; pwClose_(); }
 async function pwReload_(){ delete PW.cache[PW.ban]; await dashLoadPerfStatus_(); await pwPickBan_(PW.ban, true); }
 async function pwPickBan_(ban, keepSid){
   PW.ban = ban;
@@ -72,10 +75,12 @@ async function pwPickBan_(ban, keepSid){
   if(!ban){ $('pwNav').innerHTML = ''; $('pwBody').innerHTML = '<p class="why-empty">' + GRADES_YEAR + '학년은 올라온 점수가 없어요.</p>'; return; }
   if(!PW.cache[ban]){
     PW.loading = ban;
+    const gen = PW.gen;
     $('pwBody').innerHTML = '<p class="why-empty">' + perfBanName_(ban) + ' 근거를 불러오는 중…</p>';
     try{
       const d = await fetchJsonRetry_(CONFIG.WEBAPP_URL + '?mode=perfDetailAdmin&token=' + encodeURIComponent(TOKEN) + '&ban=' + encodeURIComponent(ban));
       if(d.result !== 'success') throw new Error(d.message || '조회 실패');
+      if(gen !== PW.gen) return; // 불러오는 사이 로그아웃했으면 버림
       const by = {};
       (d.rows || []).forEach(r => { (by[r.studentId] = by[r.studentId] || { name:r.name, t:{} }).t[r.title] = r; });
       PW.cache[ban] = by;
@@ -84,7 +89,7 @@ async function pwPickBan_(ban, keepSid){
       PW.loading = '';
       if(PW.ban !== ban) return;
       $('pwBody').innerHTML = '<p class="why-empty">❌ 근거를 불러오지 못했어: ' + pwE_(e.message) + ' (백엔드 재배포 전이면 안 열려요)</p>'
-        + '<p class="why-empty"><button type="button" class="btn btn-sm" onclick="pwPickBan_(\'' + ban + '\', true)">다시 시도</button></p>';
+        + '<p class="why-empty"><button type="button" class="btn btn-sm" onclick="pwPickBan_(\'' + pwId_(ban) + '\', true)">다시 시도</button></p>';
       return;
     }
     PW.loading = '';
@@ -97,7 +102,7 @@ async function pwPickBan_(ban, keepSid){
 function pwPaintBans_(){
   const box = $('pwBans');
   if(!box) return;
-  box.innerHTML = pwBanList_().map(b => '<button type="button" role="tab" class="why-ban' + (b === PW.ban ? ' is-on' : '') + '" aria-selected="' + (b === PW.ban) + '" onclick="pwPickBan_(\'' + b + '\')">'
+  box.innerHTML = pwBanList_().map(b => '<button type="button" role="tab" class="why-ban' + (b === PW.ban ? ' is-on' : '') + '" aria-selected="' + (b === PW.ban) + '" onclick="pwPickBan_(\'' + pwId_(b) + '\')">'
     + Number(b.charAt(0)) + '-' + Number(b.slice(1)) + '</button>').join('');
   document.querySelectorAll('#pwView .why-mode').forEach(x => { x.classList.toggle('is-on', x.dataset.v === PW.view); x.setAttribute('aria-selected', String(x.dataset.v === PW.view)); });
 }
@@ -147,7 +152,7 @@ function pwRender_(){
   const i = Math.max(0, list.findIndex(s => s.sid === PW.sid));
   const s = list[i];
   nav.innerHTML = '<button type="button" class="why-step" onclick="pwStep_(-1)"' + (i === 0 ? ' disabled' : '') + ' aria-label="이전 학생">◀</button>'
-    + '<div class="why-nums" role="tablist" aria-label="번호로 학생 고르기">' + list.map(x => '<button type="button" role="tab" class="why-num' + (x.sid === s.sid ? ' is-on' : '') + '" aria-selected="' + (x.sid === s.sid) + '" onclick="pwGo_(\'' + x.sid + '\')">' + Number(x.sid.slice(3)) + '</button>').join('') + '</div>'
+    + '<div class="why-nums" role="tablist" aria-label="번호로 학생 고르기">' + list.map(x => '<button type="button" role="tab" class="why-num' + (x.sid === s.sid ? ' is-on' : '') + '" aria-selected="' + (x.sid === s.sid) + '" onclick="pwGo_(\'' + pwId_(x.sid) + '\')">' + Number(x.sid.slice(3)) + '</button>').join('') + '</div>'
     + '<button type="button" class="why-step" onclick="pwStep_(1)"' + (i === list.length - 1 ? ' disabled' : '') + ' aria-label="다음 학생">▶</button>';
   const areas = pwAreas_(PW.ban, s.sid);
   const gen = ((PW.cache[PW.ban] || {})[s.sid] || { t:{} }).t;
@@ -175,7 +180,7 @@ function pwCardHtml_(a, k){
   const name = d && d.name ? d.name : a.title;
   const scoreHtml = sc.score === null || sc.score === '' ? '<span class="why-noscore">' + pwE_((d && d.status) || '점수 없음') + '</span>'
     : '<b>' + pwE_(String(sc.score)) + '</b><span>/ ' + pwE_(String(sc.max)) + '</span>';
-  let h = '<section class="why-card s-' + st + '" id="pwA_' + pwE_(d && d.area ? d.area : 'x' + k) + '" style="--i:' + k + '">'
+  let h = '<section class="why-card s-' + st + '" id="pwA_' + pwKey_(d && d.area ? d.area : 'x' + k) + '" style="--i:' + k + '">'
     + '<header class="why-card-h"><div><h3>' + pwE_(name) + '</h3><small>' + pwE_(d && d.sub ? d.sub : a.title) + '</small></div><div class="why-score">' + scoreHtml + '</div></header>';
   if(!d){
     h += '<p class="why-noev">근거 기록 없음 — 원본 확인 <small>(이 평가는 근거가 아직 안 올라왔어요)</small></p></section>';
@@ -183,7 +188,7 @@ function pwCardHtml_(a, k){
   }
   if(sc.from === 'portal' && d.score !== null && d.score !== undefined && d.score !== '' && Number(d.score) !== Number(sc.score))
     h += '<p class="why-warn">⚠ 근거를 만든 뒤 점수가 바뀌었어요(근거 ' + pwE_(String(d.score)) + '점 → 지금 ' + pwE_(String(sc.score)) + '점). 아래 설명은 ' + pwE_(String(d.score)) + '점 기준이에요.</p>';
-  if(sc.from === 'detail') h += '<p class="why-muted">포털에는 아직 이 점수가 없어요(근거 파일 점수).</p>';
+  if(sc.from === 'detail') h += '<p class="why-muted">포털에는 아직 이 점수가 없어요 — 채점 파일 점수라 학생 포털 화면과 다를 수 있어요.</p>';
   if(d.status) h += '<p class="why-tag">' + pwE_(d.status) + '</p>';
   if(d.one) h += '<p class="why-one">' + pwE_(d.one) + '</p>';
   if(d.changed) h += '<p class="why-chg"><span class="why-chg-lbl">✎ 선생님이 바꾼 점수</span><b>' + pwE_(String(d.changed.from)) + '점 → ' + pwE_(String(d.changed.to)) + '점</b>'
@@ -222,12 +227,12 @@ function pwTableHtml_(list){
   const head = '<tr><th class="why-t-who">번호 이름</th>' + cols.map(c => '<th><span>' + pwE_(c.name) + '</span><small>' + pwE_(String(c.max || '')) + '점</small></th>').join('') + '</tr>';
   const rows = list.map(s => {
     const areas = pwAreas_(PW.ban, s.sid);
-    return '<tr><th class="why-t-who"><button type="button" class="why-t-name" onclick="pwGo_(\'' + s.sid + '\')">' + Number(s.sid.slice(3)) + ' ' + pwE_(s.name) + '</button></th>' + cols.map(c => {
+    return '<tr><th class="why-t-who"><button type="button" class="why-t-name" onclick="pwGo_(\'' + pwId_(s.sid) + '\')">' + Number(s.sid.slice(3)) + ' ' + pwE_(s.name) + '</button></th>' + cols.map(c => {
       const a = areas.find(x => x.title === c.title);
       if(!a) return '<td class="s-none">—</td>';
       const sc = pwScore_(a), st = pwState_(a);
       const mk = (a.d && a.d.changed ? '<i title="선생님이 바꿈">✎</i>' : '') + (a.d && a.d.status ? '<i title="' + pwE_(a.d.status) + '">※</i>' : '') + (!a.d ? '<i title="근거 없음">?</i>' : '');
-      return '<td class="s-' + st + '"><button type="button" onclick="pwGo_(\'' + s.sid + '\',\'' + pwE_(a.d && a.d.area ? a.d.area : '') + '\')">' + (sc.score === null || sc.score === '' ? '<span class="why-t-none">' + pwE_((a.d && a.d.status) || '없음') + '</span>' : '<b>' + pwE_(String(sc.score)) + '</b>') + mk + '</button></td>';
+      return '<td class="s-' + st + '"><button type="button" onclick="pwGo_(\'' + pwId_(s.sid) + '\',\'' + pwKey_(a.d && a.d.area ? a.d.area : '') + '\')">' + (sc.score === null || sc.score === '' ? '<span class="why-t-none">' + pwE_((a.d && a.d.status) || '없음') + '</span>' : '<b>' + pwE_(String(sc.score)) + '</b>') + mk + '</button></td>';
     }).join('') + '</tr>';
   }).join('');
   return '<div class="why-table-wrap"><table class="why-table"><thead>' + head + '</thead><tbody>' + rows + '</tbody></table></div>'

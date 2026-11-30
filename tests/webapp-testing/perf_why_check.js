@@ -53,6 +53,7 @@ function detailRows(ban) {
   return out;
 }
 const GETS = [], POSTS = [];
+let SLOW = false, EVIL = false;
 
 (async () => {
   await new Promise(r => srv.listen(0, r));
@@ -65,7 +66,10 @@ const GETS = [], POSTS = [];
       if (u.includes('mode=perfScoreAdmin')) return route.fulfill(J({ result: 'success', rows: PERF, exams: [], examShow: 'OFF', perfShow: { '2': 'OFF' } }));
       if (u.includes('mode=perfDetailAdmin')) {
         GETS.push(u); const m = u.match(/[?&]ban=(\d+)/);
-        return route.fulfill(J({ result: 'success', bans: ['201', '202', '301'], rows: m ? detailRows(m[1]) : [] }));
+        if (SLOW && m) await new Promise(r => setTimeout(r, 1200)); // 검토 지적 2: 불러오는 중 로그아웃
+        const rows = m ? detailRows(m[1]) : [];
+        if (EVIL) rows.forEach(r => { r.detail.area = "x');window.__pwn=1;//"; }); // 검토 지적 1: onclick 탈출
+        return route.fulfill(J({ result: 'success', bans: ['201', '202', '301'], rows }));
       }
       if (u.includes('mode=perfMissing')) return route.fulfill(J({ result: 'success', rows: [], notes: [], at: '' }));
       if (u.includes('mode=curriculum')) return route.fulfill(J({ result: 'success', grades: {}, lessons: [], gradeInfo: {} }));
@@ -153,6 +157,20 @@ const GETS = [], POSTS = [];
   }
   await page.evaluate(() => dashClearSession_());
   check('로그아웃 뒤 근거 캐시 비움', await page.evaluate(() => Object.keys(PW.cache).length === 0 && !PW.open));
+  /* 검토 지적 2 — 불러오는 중 로그아웃하면 늦게 온 응답을 버림 */
+  SLOW = true;
+  await page.evaluate(() => { perfWhyOpen_(); setTimeout(() => dashClearSession_(), 300); });
+  await page.waitForTimeout(2000);
+  check('불러오는 중 로그아웃 → 늦은 응답이 캐시에 안 남음', await page.evaluate(() => Object.keys(PW.cache).length === 0 && !PW.open));
+  SLOW = false;
+  /* 검토 지적 1 — 영역 키에 따옴표를 넣어도 표 칸 클릭이 스크립트를 실행하지 않음 */
+  EVIL = true;
+  await page.evaluate(() => dashLoadPerfStatus_());
+  await page.evaluate(() => perfWhyOpen_('20101')); await page.waitForSelector('#pwView .why-card');
+  await page.evaluate(() => pwSetView_('table'));
+  await page.click('#pwBody .why-table tbody tr:nth-child(1) td:nth-child(4) button');
+  check('영역 키 따옴표 주입 → 실행 안 됨', await page.evaluate(() => window.__pwn === undefined));
+  EVIL = false;
   check('페이지 오류 없음', !errs.length, errs.join(' | '));
   await browser.close(); srv.close();
   const bad = results.filter(r => !r.ok);
