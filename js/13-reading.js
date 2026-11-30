@@ -106,16 +106,11 @@ async function readingLoad_(){
   }
   readingRender_();
 }
-function readingPadletUrl_(){
-  const p = padletParam_(); // 이 학생 반 패들렛(https padlet.com만)
-  return p ? decodeURIComponent(p.replace(/^&padlet=/, '')) : '';
-}
 function readingRender_(){
   const box = $('readingBox');
   if(!box) return;
-  const padlet = readingPadletUrl_();
+  // v201 «📌 우리 반 패들렛 열기» 뺌 — 독서 기록은 독서로에 옮기는 흐름이고, 같은 패들렛은 포털 «나의 역사 패들렛» 카드에 이미 있음(효니 2026-11-30 «없어도 되는 버튼»)
   const links = '<div class="rd-links">'
-    + (padlet ? '<a class="btn btn-sm btn-ghost" href="' + rdEsc_(padlet) + '" target="_blank" rel="noopener">📌 우리 반 패들렛 열기</a>' : '')
     + '<a class="btn btn-sm btn-ghost" href="' + READING_SITE + '" target="_blank" rel="noopener">📖 독서로 열기</a>'
     + (RD.state === 'ready' && !RD.editId ? '<button type="button" class="btn btn-sm btn-ghost" onclick="readingLoad_()" aria-label="내 독서 기록 새로 불러오기">↻</button>' : '') + '</div>'; // 다른 기기에서 쓴 기록 다시 읽기
   if(RD.state === 'preview'){
