@@ -180,6 +180,13 @@ function tdWaitChip_(t, today){
   const d = T.waitDays(t, today);
   const long = typeof T.isWaitLong === 'function' && T.isWaitLong(t, today);
   const who = String(t.wait?.who || '').trim();
+  // v199 — 📬 확인할 것(시간표 앱 2026-11-30 wait.state 'review'): 남(Claude 등)이 끝냈고 효니가 확인할 차례. 오늘 묶음 맨 위로 오는 건 앱 classify 가 정한다.
+  // 모르는 상태가 더 생겨도 «⏳ 기다림»으로 잘못 말하지 않게, 앱이 waitMark 를 내보내면 그 글을 쓴다
+  if(st !== 'waiting' && st !== 'blocked'){
+    const m = typeof T.waitMark === 'function' ? T.waitMark(t, today) : null;
+    if(!m) return '';
+    return ` <span class="td-chip td-wait td-wait-${escapeHtml(m.state)}${m.long ? ' td-wait-long' : ''}" title="${st === 'review' ? '남이 끝냈어요 — 확인하고 ✓ (시간표 앱 기준: 3일을 넘기면 진하게)' : '시간표 앱 기준'}">${escapeHtml(st === 'review' ? m.icon + ' 확인할 것' + (who ? ' · ' + who : '') + (d == null ? '' : ' · ' + d + '일째') : m.text)}</span>`;
+  }
   const label = st === 'blocked' ? '🚧 막힘' : '⏳ ' + (who ? who + ' 기다림' : '기다림');
   const tail = st === 'blocked' && who ? ' · ' + who : '';
   const days = d == null ? '' : ' · ' + d + '일째';
