@@ -23,6 +23,10 @@ let PERF_HIDDEN = false; // v196 — 이 학년 수행평가 점수가 아직 �
 /* v196 — 패들렛 글쓰기(글 개수로 매긴 점수)가 아닌 평가: 2학년 클리포·독서처럼 점수만 올린 행(작성·반영 글 수가 0).
  * 패들렛형은 늘 30점 만점(10회×3)이라, 글을 하나도 안 쓴 3학년 학생(글 0·0점)은 만점 30으로 가려 예전 «10개보다 적어서» 안내를 그대로 보인다(검토 2026-11-30). */
 function perfIsSimple_(it){ return !(Number(it.written) > 0) && !(Number(it.used) > 0) && Number(it.max) !== 30; }
+/* v205 — 맨 아래 «한 번에 확인» 칸에 넣을 평가. 점수형이 하나라도 있으면(2학년) 패들렛형 포트폴리오도 같이 넣는다 —
+ * 2학년 학생이 포트폴리오 단추와 아래 칸을 두 번 누르게 되어 있었다(12-01 효니 «이상있어요 왜 이렇게 나눠져있어?» → «응, 합쳐»).
+ * 패들렛형만 있는 학생(3학년)은 예전처럼 평가마다 단추. 글 개수·3/2/1점 줄은 그대로 보여 준다. */
+function perfInOnce_(it){ return perfIsSimple_(it) || PERF_ITEMS.some(perfIsSimple_); }
 let PERF_EXAMS = []; // v136 — 지필평가 점수·단원별 점수·개별 피드백(교사가 올리고 공개했을 때만 내려온다)
 async function openPerfScore(){
   const body = $('perfBody'), btn = $('perfOpenBtn');
@@ -78,11 +82,19 @@ function renderPerfScore_(){
         + (it.note ? '<p class="perf-sub">' + escapeHtml(it.note) + '</p>' : '')
         + '</div>';
     }
-    const answer = perfAnswerHtml_(it, i);
     const counts = [['3점', it.c3], ['2점', it.c2], ['1점', it.c1], ['0점', it.c0]]
       .filter(c => c[1] > 0).map(c => c[0] + ' ' + c[1] + '개').join(' · ');
     const short = it.used < 10
       ? '<p class="perf-note">글이 10개보다 적어서, 모자란 만큼은 0점으로 계산됐어요.</p>' : '';
+    if(perfInOnce_(it)){ // v205 — 패들렛형도 맨 아래 한 번에 확인(단추·평가마다 «최종 점수 아님» 없이, 글 개수 줄은 그대로)
+      return '<div class="perf-item perf-item-simple" id="perfItem' + i + '">'
+        + '<div class="perf-simple-row"><p class="perf-title">' + escapeHtml(it.title) + '</p>' + perfSimpleTag_(it) + '</div>'
+        + '<p class="perf-score"><b>' + it.score + '</b> / ' + it.max + '점</p>'
+        + '<p class="perf-sub">작성한 글 ' + it.written + '개 중 점수가 높은 ' + it.used + '개를 반영했어요' + (counts ? ' (' + counts + ')' : '') + '</p>'
+        + short
+        + '</div>';
+    }
+    const answer = perfAnswerHtml_(it, i);
     return '<div class="perf-item" id="perfItem' + i + '">'
       + '<p class="perf-title">' + escapeHtml(it.title) + '</p>'
       + '<p class="perf-score"><b>' + it.score + '</b> / ' + it.max + '점</p>'
@@ -199,7 +211,7 @@ function perfButtons_(i){
  * 백엔드 v198 perfScoreConfirm items(한 요청). 대상: 아직 안 누른 것 + 점수가 바뀐 것(다시 선택하기를 누르면 전부).
  * 패들렛형(3학년)은 평가마다 단추 그대로. 저장 값은 평가별 «이상 없음/있음»이라 대시보드 현황·이상 있음 명단은 그대로 읽힌다. */
 let PERF_ONCE = { edit: false, pick: false, sel: {} };
-function perfSimpleIdx_(){ return PERF_ITEMS.map((it, i) => perfIsSimple_(it) ? i : -1).filter(i => i >= 0); }
+function perfSimpleIdx_(){ return PERF_ITEMS.map((it, i) => perfInOnce_(it) ? i : -1).filter(i => i >= 0); } // v205 패들렛형도(점수형과 같이 있을 때)
 function perfSimpleTag_(it){
   if(perfChanged_(it)) return '<span class="perf-tag is-changed">🔔 점수가 바뀌었어요 (전 ' + escapeHtml(String(it.answeredScore)) + '점)</span>';
   if(it.response === '이상 없음') return '<span class="perf-tag is-ok">✓ 확인</span>';

@@ -137,13 +137,19 @@ const POSTS = [];
     renderPerfScore_();
     return box.innerHTML;
   });
-  const items = html.split('id="perfItem');
+  const items = html.split('id="perfOnce"')[0].split('id="perfItem'); // v205 — 마지막 평가 조각에 맨 아래 칸이 섞이지 않게
   check('미리보기 띠 «아직 학생에게 안 보여요»', /아직 학생에게 안 보여요/.test(html));
   check('점수형: «작성한 글» 줄 없음', !/작성한 글/.test(items[1]) && !/작성한 글/.test(items[2]));
   check('v197 점수형: 평가마다 단추 없음, 이상 있음은 꼬리표', !/perf-btn-ok/.test(items[1]) && !/perf-btn-ok/.test(items[2]) && /✋ 이상 있음/.test(items[2]));
-  check('패들렛형은 예전 그대로(작성한 글 12개·최종 점수 아님·단추)', /작성한 글 12개 중 점수가 높은 10개/.test(items[3]) && /최종 점수가 아니에요/.test(items[3]) && /perf-btn-ok/.test(items[3]));
+  // v205 — 점수형과 같이 있으면 패들렛형(포트폴리오)도 한 번 확인 칸으로: 글 개수 줄은 그대로, 평가마다 단추·«최종 점수 아님» 없음
+  check('v205 패들렛형(점수형과 같이): 작성한 글 줄 그대로·단추 없음', /작성한 글 12개 중 점수가 높은 10개/.test(items[3]) && !/최종 점수가 아니에요/.test(items[3]) && !/perf-btn/.test(items[3]));
   check('점수형 안내는 맨 아래 한 번', (html.match(/아직 안 보이는 평가는/g) || []).length === 1);
-  check('v197 한 번 확인 칸: 새 평가 1개 확인 안내', /id="perfOnce"/.test(html) && /새로 올라왔거나 점수가 바뀐 평가 <b>1개<\/b>/.test(html));
+  check('v205 한 번 확인 칸: 새 평가 2개(프랑스·포트폴리오) 확인 안내', /id="perfOnce"/.test(html) && /새로 올라왔거나 점수가 바뀐 평가 <b>2개<\/b>/.test(html));
+  const html4 = await page.evaluate(() => {
+    PERF_ITEMS = [{ title: '역사 포트폴리오', score: 27, max: 30, used: 10, c3: 7, c2: 3, c1: 0, c0: 0, written: 12, note: '', response: '', answeredScore: '' }];
+    renderPerfScore_(); return document.getElementById('perfBody').innerHTML;
+  });
+  check('v205 패들렛형만 있는 학생(3학년)은 예전 그대로(최종 점수 아님·단추·한 번 확인 칸 없음)', /최종 점수가 아니에요/.test(html4) && /perf-btn-ok/.test(html4) && !/id="perfOnce"/.test(html4));
 
   /* v197 한 번 확인 흐름(가짜 백엔드) — 포털 화면이 숨어 있어 클릭은 DOM으로 */
   const jsClick = sel => page.evaluate(q => document.querySelector(q).click(), sel);
@@ -185,6 +191,19 @@ const POSTS = [];
   check('3학년처럼 패들렛형만이면 띠·새 안내 없음', !/학생에게 안 보여요/.test(html2) && !/아직 안 보이는 평가는/.test(html2));
   const html3 = await page.evaluate(() => { PERF_ITEMS = [{ title: '역사 포트폴리오', score: 0, max: 30, used: 0, c3: 0, c2: 0, c1: 0, c0: 0, written: 0, note: '', response: '', answeredScore: '' }]; renderPerfScore_(); return document.getElementById('perfBody').innerHTML; });
   check('3학년 글 0개·0점(30점 만점)은 예전처럼 «10개보다 적어서» 안내', /10개보다 적어서/.test(html3) && !/아직 안 보이는 평가는/.test(html3));
+  /* v205 — 2학년(점수형 + 포트폴리오): 한 번 확인 칸이 포트폴리오까지 같이 보냄·고르기 목록에도 포트폴리오 */
+  const PF2 = { title: '역사A · 포트폴리오(패들렛)', score: 30, max: 30, used: 10, c3: 10, c2: 0, c1: 0, c0: 0, written: 14, note: '', response: '', answeredScore: '' };
+  await page.evaluate(pf => { SESSION = { studentId: '20101', name: '테스트', grade: 2, ban: 1, no: 1 }; PERF_ONCE = { edit: false, pick: false, sel: {} };
+    PERF_ITEMS = [{ title: '역사B · 역사 독서 활동', score: 10, max: 10, used: 0, written: 0, note: '', response: '', answeredScore: '' }, pf]; renderPerfScore_(); }, PF2);
+  check('v205 2학년: 확인 단추는 맨 아래 하나뿐', (await page.$$('#perfBody .perf-btn-ok')).length === 1 && !!(await page.$('#perfOnce .perf-btn-ok')));
+  const before5 = POSTS.length;
+  await jsClick('#perfOnce .perf-btn-ok');
+  await page.waitForTimeout(500);
+  const p5 = POSTS.slice(before5).filter(x => x.action === 'perfScoreConfirm');
+  check('v205 «모두 이상 없음» → 독서·포트폴리오 2개 한 요청', p5.length === 1 && p5[0].items.length === 2 && p5[0].items.some(x => /포트폴리오/.test(x.title)), JSON.stringify(p5));
+  await jsClickText('#perfOnce button', '다시 선택하기');
+  await jsClickText('#perfOnce button', '이상 있는 평가가 있어요');
+  check('v205 고르기 목록에 포트폴리오', /포트폴리오\(패들렛\)/.test(await page.textContent('#perfOnce')));
   await page.evaluate(() => { SESSION = { studentId: '20101', name: '테스트', grade: 2, ban: 1, no: 1 }; perfDescUpdate_(false); });
   check('2학년 카드 문구 «선생님이 채점한»', /선생님이 채점한 수행평가 점수예요/.test(await page.textContent('#perfDesc')));
   await page.evaluate(() => { SESSION = { studentId: '30101', name: '테스트', grade: 3, ban: 1, no: 1 }; perfDescUpdate_(false); });
