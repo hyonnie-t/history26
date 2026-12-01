@@ -209,13 +209,19 @@ function gradesYearRows_(rows){ return (rows || []).filter(r => String(r.student
  * 현황 표(dashRenderPerfStatus_)는 다시 그리지 않는다 — 학생별 점수·조정에서 고른 반·필터가 풀리기 때문(↻ 새로고침이 맞춘다). */
 function gradesSyncAfterEdit_(){ dashRenderSemAdmin_(); gradesRenderTodo_(); }
 function gradesPickYear_(y){ GRADES_YEAR = y; store.set('dash_grades_year', y); gradesRenderAll_(); }
+/* v206 — «학생별 점수·조정» 묶음 보이기/숨기기. 숨길 땐 안의 고르기·카드도 비워 옛 학년·옛 로그인 것이 남지 않게 한다. */
+function perfStuFoldShow_(on){
+  const f = $('perfStuFold'); if(!f) return;
+  f.style.display = on ? '' : 'none';
+  if(!on){ if($('perfStuFilters')) $('perfStuFilters').innerHTML = ''; if($('perfStudentBox')) $('perfStudentBox').innerHTML = ''; }
+}
 function gradesPaintYear_(){
   document.querySelectorAll('#panelGrades .gt-year').forEach(b => { const on = b.dataset.year === GRADES_YEAR; b.classList.toggle('is-on', on); b.setAttribute('aria-selected', String(on)); });
 }
 function gradesRenderAll_(){
   gradesPaintYear_();
   // 현황 조회가 실패한 채면 오류·«다시 시도»를 덮지 않는다(검토 2026-11-23 재현: 학년을 바꾸면 «점수 없음»으로 덮였음). 미응시자만 학년에 맞춘다
-  if(DASH_LOAD.grades === 'error'){ perfMissingRender_(); perfShowRender_(); return; } // v196 — 오류면 공개 띠도 숨김(옛 학년 띠가 남지 않게)
+  if(DASH_LOAD.grades === 'error'){ perfMissingRender_(); perfShowRender_(); perfStuFoldShow_(false); return; } // v196 — 오류면 공개 띠도 숨김(옛 학년 띠가 남지 않게) · v206 학생별 묶음도
   dashRenderSemAdmin_(); dashRenderPerfStatus_(); perfMissingRender_(); gradesRenderTodo_(); perfShowRender_();
 }
 /* ── 수행평가 점수 학년별 공개 (v196, 2026-11-30) — 효니 «점수는 미리 넣고 공개는 내일». 백엔드 PERF_SCORE_SHOW(학년별 ON/OFF, 없는 학년 = ON).
@@ -229,7 +235,7 @@ function perfShowRender_(){
   if(DASH_LOAD.grades !== 'ready' || !n){ box.style.display = 'none'; box.innerHTML = ''; return; }
   const on = perfShowOn_(GRADES_YEAR);
   const titles = [...new Set(gradesYearRows_(PERF_ADMIN_ROWS).map(r => r.title))];
-  box.style.display = 'block';
+  box.style.display = ''; // v206 — 'block'이 CSS flex(글·단추 한 줄)를 덮어 단추가 아랫줄로 떨어지고 카드가 두 배로 컸다
   box.className = 'gt-pshow' + (on ? ' is-on' : '');
   box.innerHTML = '<div class="gt-pshow-text"><b>' + (on ? '🟢 ' + GRADES_YEAR + '학년 수행평가 점수 — 학생에게 보이는 중' : '🔒 ' + GRADES_YEAR + '학년 수행평가 점수 — 아직 학생에게 안 보여요') + '</b>'
     + '<span class="gt-pshow-sub">올라온 평가 ' + titles.length + '개 · 점수 ' + n + '칸. 학생은 포털 «수행평가 점수 확인하기»에서 봐요.</span></div>'
@@ -333,6 +339,7 @@ function dashRenderPerfStatus_(){
   if(!rows.length){
     box.innerHTML = '<p class="dash-hint">' + GRADES_YEAR + '학년은 올라온 수행평가 점수가 없어요.</p>';
     if(note) note.textContent = '올라온 점수 없음';
+    perfStuFoldShow_(false); // v206
     return;
   }
   const byBan = {};
@@ -366,14 +373,16 @@ function dashRenderPerfStatus_(){
     + '<p class="dash-section-title">⚠️ 이상 있음 (' + asks.length + (multi ? '건' : '명') + ')</p>'
     + (asks.length ? '<p class="dash-hint">확인 완료 ' + asks.filter(r => r.checked).length + ' / ' + asks.length + (multi ? '건 · 누르면 그 평가의 근거가 열려요' : '명') + '</p>' // v99
         + '<div class="perf-asklist">' + asks.map(r => '<button type="button" id="perfAsk_' + perfRowIdx_(r) + '" class="perf-askbtn' + (r.checked ? ' is-checked' : '') + '" onclick="perfOpenEvidence_(' + perfRowIdx_(r) + ')">'
-        + perfAskLabelHtml_(r, multi) + '</button>').join('') + '</div>' : '<p class="dash-hint">없어요.</p>')
-    + '<details class="perf-grp gt-sub" id="perfStuFold"' + (PERF_STU_OPEN ? ' open' : '') + ' ontoggle="PERF_STU_OPEN = this.open"><summary>학생별 점수·조정 <span class="perf-grp-note">반' + (multi ? '·평가' : '') + '를 골라 한 학생씩</span></summary><div class="perf-grp-body">' // v188 — 누를 때만 펼침
-    + '<div class="filters"><select id="perfBanSel" onchange="PERF_STU_BAN = this.value; dashRenderPerfStudents_()" aria-label="반 고르기">'
+        + perfAskLabelHtml_(r, multi) + '</button>').join('') + '</div>' : '<p class="dash-hint">없어요.</p>');
+  // v206 — 학생별 점수·조정은 index.html의 같은 단계 묶음(#perfStuFold)에 고르기만 채운다(예전엔 이 현황 묶음 안에 또 접혀 있었다)
+  const sf = $('perfStuFilters');
+  if(sf) sf.innerHTML = '<select id="perfBanSel" onchange="PERF_STU_BAN = this.value; dashRenderPerfStudents_()" aria-label="반 고르기">'
     + banKeys.map(k => '<option value="' + k + '"' + (k === banPick ? ' selected' : '') + '>' + perfBanName_(k) + '</option>').join('')
     + '</select>'
     + (multi ? '<select id="perfTitleSel" onchange="PERF_STU_TITLE = this.value; dashRenderPerfStudents_()" aria-label="평가 고르기"><option value="">평가 전체</option>' // v204
-      + titles.map(t => '<option value="' + escapeHtml(t) + '"' + (t === PERF_STU_TITLE ? ' selected' : '') + '>' + escapeHtml(perfShortTitle_(t)) + '</option>').join('') + '</select>' : '')
-    + '</div><div id="perfStudentBox"></div></div></details>';
+      + titles.map(t => '<option value="' + escapeHtml(t) + '"' + (t === PERF_STU_TITLE ? ' selected' : '') + '>' + escapeHtml(perfShortTitle_(t)) + '</option>').join('') + '</select>' : '');
+  if($('perfStuNote')) $('perfStuNote').textContent = '반' + (multi ? '·평가' : '') + '를 골라 한 학생씩';
+  perfStuFoldShow_(true);
   dashRenderPerfStudents_();
 }
 /* v97 — 이상 있음 학생 한 명의 점수 산출 근거 팝업 (교사 전용, mode=perfEvidenceAdmin). 학생 화면에는 이 데이터가 내려가지 않는다.
@@ -1368,6 +1377,7 @@ function dashClearSession_(){
   ROWS = []; FEEDBACKS = []; CLASS_FEEDBACKS = []; QUESTIONS = []; MESSAGES = [];
   DASH_STUDENT_ORDER = []; openDetailSid = null; PP_RECENT = [];
   if(typeof perfWhyClear_ === 'function') perfWhyClear_(); /* v203 점수 근거 창 */ PA_DATA = null; PERF_ADMIN_ROWS = []; PERF_STU_BAN = ''; PERF_STU_TITLE = ''; /* v204 */ PERF_MISSING_LAST = null; CK_ADMIN_CACHE = null; PERF_SHOW = {}; if($('perfShowCard')){ $('perfShowCard').style.display = 'none'; $('perfShowCard').innerHTML = ''; } // v175: 미응시자 명단도 비움 · v196 공개 상태·띠도
+  PERF_STU_OPEN = false; perfStuFoldShow_(false); if($('perfStuFold')) $('perfStuFold').open = false; // v206 — 학생별 점수·조정 묶음도 비우고 접음(다음 로그인은 처음처럼)
   if(typeof ctAutoStop_ === 'function') ctAutoStop_();
   if(typeof tdStop_ === 'function') tdStop_();
   if(typeof helpDashStop_ === 'function') helpDashStop_(); // v177 — 도움 요청 읽기 멈춤·숫자·창 제목 지움
