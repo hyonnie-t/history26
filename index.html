@@ -20,7 +20,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
-<link rel="stylesheet" href="style.css?v=204">
+<link rel="stylesheet" href="style.css?v=206">
 <script src="js/11-pwa-install.js?v=157" defer></script>
 <!-- v83 — 로그인 세션을 Apps Script 호출에 자동으로 붙이는 공용 스크립트(개별 웹앱도 같은 파일을 쓴다) -->
 <script src="snippets/portal_auth.js" data-guard="off"></script>
@@ -998,10 +998,20 @@
       <div class="cl-collapse-body"><div id="perfAdminBox" class="dash-hint">불러오는 중…</div></div>
     </details>
 
-    <!-- v188 — 설명 보기 두 개(v105 semDesc·perfDesc)를 하나로 -->
+    <!-- v206 — «학생별 점수·조정»을 현황 묶음 안(두 겹)에서 꺼내 같은 단계 묶음으로. id(perfStuFold·perfStudentBox·perfBanSel)는 그대로, 고른 반·평가는 PERF_STU_BAN·PERF_STU_TITLE.
+         점수가 없거나 불러오기 실패면 숨는다(dashRenderPerfStatus_·gradesRenderAll_). 펼침은 이 화면 동안만(PERF_STU_OPEN, 처음엔 접힘) -->
+    <details class="cl-collapse gt-fold" id="perfStuFold" style="display:none;" ontoggle="PERF_STU_OPEN = this.open">
+      <summary><span class="gt-fold-title">✏️ 학생별 점수·조정</span><span class="gt-fold-note" id="perfStuNote"></span><span class="cl-arrow" aria-hidden="true">▶</span></summary>
+      <div class="cl-collapse-body"><div class="filters" id="perfStuFilters"></div><div id="perfStudentBox"></div></div>
+    </details>
+
+    <!-- v188 — 설명 보기 두 개(v105 semDesc·perfDesc)를 하나로. v206 — v196~v205(공개 스위치·평가별 근거·한 번에 확인·점수 근거 보기) 기준으로 고쳐 씀 -->
     <details class="fold-note" data-fold="gradesDesc"><summary>설명 보기</summary>
-      <p class="dash-card-desc"><b>학기말 성적</b> — 학생이 포털 맨 위 «학기말 성적 확인하기»(3학년 화면의 성적 카드)를 열면 맨 위에 학기말 합계·성취도·단원별 기말고사 점수·공부 길잡이가 나와요(공개를 켰을 때만). 합계는 수행평가 점수(조정 포함) ÷ 만점 × 30 + 기말고사 × 0.7로 화면에서 계산하고, 성취도는 반올림 전 합계로 정해요. 피드백 문장은 «지필평가점수» 시트에서 직접 고칠 수 있어요.</p>
-      <p class="dash-card-desc"><b>점수 확인 현황</b> — 학생이 포털 맨 위 «수행평가 점수 확인하기»에서 «이상 없음/이상 있음»을 누른 현황이에요. 누른 뒤에 점수가 바뀌면 학생 화면에 변동 안내가 뜨고 한 번 더 누르게 해요(그동안은 «재확인 대기»). 이상 있음 학생 버튼을 누르면 점수 산출 근거와 글별 원문이 팝업으로 열려요. «학생별 점수·조정»에서 한 학생씩 점수를 보고 직접 고칠 수 있어요.</p>
+      <p class="dash-card-desc"><b>학생에게 공개</b> — 수행평가 점수는 학년별로 «학생에게 공개하기/숨기기»를 해요. 숨긴 동안 학생 화면엔 점수가 안 보이고 «이상 없음/있음»도 못 눌러요. 이미 누른 응답은 숨겨도 남아요.</p>
+      <p class="dash-card-desc"><b>점수 확인 현황</b> — 학생이 포털 «수행평가 점수 확인하기»에서 «이상 없음/이상 있음»을 누른 현황이에요. 2학년처럼 평가가 여럿이면 학생은 맨 아래 칸에서 한 번에 누르고, 표의 숫자는 «학생×평가» 칸 수예요. 누른 뒤 점수가 바뀌면 다시 누를 때까지 «재확인 대기». 이상 있음 단추를 누르면 그 평가의 근거가 열려요(포트폴리오는 글별 원문, 나머지는 영역별 감점 이유).</p>
+      <p class="dash-card-desc"><b>학생별 점수·조정</b> — 반(과 평가)을 골라 한 학생씩 점수를 보고 직접 고쳐요. 고치면 학생 화면에 «점수가 달라졌어요»가 뜨고 «재확인 대기»로 잡혀요.</p>
+      <p class="dash-card-desc"><b>📋 점수 근거 보기</b> — 학생 한 명씩 영역별 점수와 감점 이유를 크게 보는 창이에요(학생과 같이 볼 때). 교사만 보고 학생 화면엔 안 나가요.</p>
+      <p class="dash-card-desc"><b>학기말 성적</b>(지필 점수가 있는 학년) — 포털 «학기말 성적 확인하기»에 합계·성취도·단원별 기말고사 점수·공부 길잡이가 나와요(공개를 켰을 때만). 합계는 수행평가 점수(조정 포함) ÷ 만점 × 30 + 기말고사 × 0.7, 성취도는 반올림 전 합계로 정해요. 피드백 문장은 «지필평가점수» 시트에서 고쳐요.</p>
       <p class="dash-card-desc"><b>미응시자</b> — 답안이 없는 학생이에요(«수행평가미응시» 시트). 나중에 응시하면 따로 채점해요.</p>
     </details>
   </div>
@@ -1220,7 +1230,7 @@
 <!-- v126 — 교사 질문함 아이콘(Lucian Icons v2.0.13, MIT, 로컬 사본 — 학교망 외부 로드 미확인이라 CDN 안 씀) -->
 <script type="module" src="vendor/lucian-icons/help.js"></script>
 <script type="module" src="vendor/lucian-icons/envelope.js"></script>
-<script src="js/07-dash-admin-boot.js?v=204"></script>
+<script src="js/07-dash-admin-boot.js?v=206"></script>
 <script src="js/14-perf-why.js?v=204"></script>
 <script src="js/08-dash-today.js?v=199"></script>
 <script src="js/09-dash-culture.js?v=174"></script>

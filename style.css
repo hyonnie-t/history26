@@ -2798,7 +2798,7 @@ body.perf-modal-open{overflow:hidden;}
 #panelGrades .gt-head{display:flex; align-items:center; justify-content:space-between; gap:var(--space-2); margin:0 0 var(--space-3);}
 #panelGrades .gt-head-acts{display:flex; gap:var(--space-2); flex-wrap:wrap; justify-content:flex-end;} /* v203 점수 근거 보기 단추 */
 #panelGrades .gt-years{display:inline-flex; gap:var(--space-1); padding:var(--space-1); border-radius:999px; background:var(--thead-bg); border:1px solid var(--line);}
-#panelGrades .gt-year{min-height:40px; padding:0 var(--space-4); border:0; border-radius:999px; background:none; font:inherit; font-size:.95rem; font-weight:700; color:var(--ink-soft); cursor:pointer; transition:background-color .2s ease-out, color .2s ease-out;}
+#panelGrades .gt-year{min-height:40px; padding:0 var(--space-4); white-space:nowrap; flex:none; border:0; border-radius:999px; background:none; font:inherit; font-size:.95rem; font-weight:700; color:var(--ink-soft); cursor:pointer; transition:background-color .2s ease-out, color .2s ease-out;}
 #panelGrades .gt-year:hover{color:var(--ink);}
 #panelGrades .gt-year.is-on{background:var(--indigo); color:#fff;}
 #panelGrades .gt-year:focus-visible, .gt-chip:focus-visible{outline:2px solid var(--indigo); outline-offset:2px;}
@@ -2852,6 +2852,7 @@ button.gt-chip.is-warn:hover{background:var(--amber-bg); border-color:var(--ambe
 .gt-tag{display:inline-block; max-width:100%; padding:0 var(--space-2); border-radius:var(--radius-xs); background:var(--amber-bg); color:var(--ink); font-size:.85rem; line-height:1.7; word-break:keep-all; overflow-wrap:break-word;}
 @media (max-width:420px){
   #panelGrades .gt-year{padding:0 var(--space-3);}
+  #panelGrades .gt-years{flex:none;} /* v206 — 폰 360에서 «2학년»이 «2학/년»으로 깨지던 것: 학년 고르기는 줄지 않고 오른쪽 단추가 줄바꿈 */
   .gt-chip{white-space:normal; text-align:left;}
 }
 
@@ -3004,5 +3005,6 @@ button.perf-ov-chip{border:1px solid transparent; cursor:pointer; text-align:lef
 button.perf-ov-chip:hover{border-color:var(--ink-soft);}
 .perf-ov-chip .perf-ttl{display:inline; margin-left:4px;}
 .perf-why-in .why-card{animation:none; box-shadow:none;}
-#perfStuFold .filters{display:flex; flex-wrap:wrap; gap:var(--space-2);}
+#perfStuFold .filters{display:flex; flex-wrap:wrap; gap:var(--space-2); margin:0 0 var(--space-3);} /* v206 — 묶음 밖으로 꺼내며 아래 필터 칩과 간격 */
+#perfStuFold .filters:empty{display:none;}
 #perfTitleSel{min-height:40px; max-width:100%;}
