@@ -42,7 +42,8 @@ function pwBanList_(){
   PW.bans.filter(b => b.charAt(0) === GRADES_YEAR).forEach(b => s.add(b));
   return Array.from(s).sort();
 }
-async function perfWhyOpen_(sid){
+/* v204 — title을 주면 그 학생의 그 평가 카드로 바로 내려간다(성적관리 «근거 보기»에서 글별 근거가 없는 평가를 누를 때) */
+async function perfWhyOpen_(sid, title){
   const m = pwRoot_();
   PW.open = true; m.hidden = false; document.body.classList.add('why-open');
   if(!PERF_ADMIN_ROWS.length && DASH_LOAD.grades !== 'loading'){ try{ await dashLoadPerfStatus_(); }catch(e){} }
@@ -58,6 +59,11 @@ async function perfWhyOpen_(sid){
   if(sid) PW.sid = String(sid);
   await pwPickBan_(ban, !!sid);
   const x = m.querySelector('.why-bar .btn:last-child'); if(x) x.focus();
+  if(sid && title && PW.sid === String(sid) && PW.ban === ban){
+    const row = ((PW.cache[ban] || {})[PW.sid] || { t:{} }).t[title];
+    const area = row && row.detail && row.detail.area;
+    if(area) pwGo_(PW.sid, pwKey_(area));
+  }
 }
 function pwClose_(){
   const m = $('pwView');
@@ -98,6 +104,21 @@ async function pwPickBan_(ban, keepSid){
   const list = pwStudents_(ban);
   if(!keepSid || !list.some(s => s.sid === PW.sid)) PW.sid = list.length ? list[0].sid : '';
   pwRender_();
+}
+/* v204 — 성적관리 «근거 보기» 팝업(07 dashLoadPerfEvidence_)이 글별 근거가 없는 평가를 열 때 이 반 근거를 빌려 쓴다(같은 캐시) */
+async function pwDetailFor_(sid, title){
+  const ban = String(sid).slice(0, 3);
+  if(!PW.cache[ban]){
+    const gen = PW.gen;
+    const d = await fetchJsonRetry_(CONFIG.WEBAPP_URL + '?mode=perfDetailAdmin&token=' + encodeURIComponent(TOKEN) + '&ban=' + encodeURIComponent(ban));
+    if(d.result !== 'success') throw new Error(d.message || '조회 실패');
+    if(gen !== PW.gen) return null;
+    const by = {};
+    (d.rows || []).forEach(r => { (by[r.studentId] = by[r.studentId] || { name:r.name, t:{} }).t[r.title] = r; });
+    PW.cache[ban] = by;
+  }
+  const r = ((PW.cache[ban] || {})[String(sid)] || { t:{} }).t[title];
+  return r && r.detail ? r.detail : null;
 }
 function pwPaintBans_(){
   const box = $('pwBans');
