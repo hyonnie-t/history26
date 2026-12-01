@@ -2722,6 +2722,8 @@ body.perf-modal-open{overflow:hidden;}
 #panelCheckin[data-load-error] > :not(.ck-load-error){display:none;}
 /* v175 수행평가 미응시자 표 */
 .perf-miss-notes{margin:0 0 var(--space-sm); padding-left:16px; font-size:.9em; color:var(--ink-soft);}
+.gt-miss-notes{margin:var(--space-3) 0 0;} /* v207 — 미응시 메모를 명단 표 아래 접힘으로 */
+.gt-miss-notes .perf-miss-notes{margin:var(--space-1) 0 0;}
 .perf-miss-table td.l, .perf-miss-table th.l{text-align:left;}
 
 /* ══ v177 선생님 도와주세요 (js/03-help.js) ══ */

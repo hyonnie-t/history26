@@ -1525,10 +1525,12 @@ function perfMissingRender_(){
   card.style.display = total ? '' : 'none';
   if(!total){ box.innerHTML = ''; head.textContent = ''; return; }
   head.textContent = total + '명 · ' + items + '건';
-  const notes = (PERF_MISSING_LAST.at ? '<p class="dash-hint gt-miss-at">' + escapeHtml(PERF_MISSING_LAST.at) + ' 기준 · 답안이 없는 학생이에요. 나중에 응시하면 따로 채점해요.</p>' : '')
-    + ((PERF_MISSING_LAST.notes || []).length ? '<ul class="perf-miss-notes">' + PERF_MISSING_LAST.notes.map(t => '<li>' + escapeHtml(t) + '</li>').join('') + '</ul>' : '');
+  const at = PERF_MISSING_LAST.at ? '<p class="dash-hint gt-miss-at">' + escapeHtml(PERF_MISSING_LAST.at) + ' 기준 · 답안이 없는 학생이에요. 나중에 응시하면 따로 채점해요.</p>' : '';
+  // v207(2026-12-01 효니 «이게 정리된 형태가 맞는지») — 메모가 7~8줄 쌓여 명단 표가 아래로 밀렸다. 표를 먼저, 메모는 맨 아래 접힘(기본 닫힘·기억 안 함)
+  const nList = (PERF_MISSING_LAST.notes || []).length;
+  const notes = nList ? '<details class="fold-note gt-miss-notes"><summary>메모 ' + nList + '줄 (채점·명단 경위)</summary><ul class="perf-miss-notes">' + PERF_MISSING_LAST.notes.map(t => '<li>' + escapeHtml(t) + '</li>').join('') + '</ul></details>' : '';
   const actions = '<div class="gt-tools"><button type="button" class="perf-askbtn" onclick="perfMissingCopy_()">📋 명단 복사</button></div>'; // 다시 읽기는 맨 위 ↻ 하나로(제미나이 의견: 새로고침 단추 셋)
-  box.innerHTML = notes + actions + '<div class="gt-miss-grid">' + keys.map(k => perfMissingTableHtml_(k, g[k])).join('') + '</div>';
+  box.innerHTML = at + actions + '<div class="gt-miss-grid">' + keys.map(k => perfMissingTableHtml_(k, g[k])).join('') + '</div>' + notes;
 }
 async function perfMissingCopy_(){
   const g = perfMissingGroups_(gradesYearRows_(PERF_MISSING_LAST && PERF_MISSING_LAST.rows)), keys = Object.keys(g).sort();
