@@ -203,6 +203,7 @@ async function dashSetSemShow_(btn, status){
 let GRADES_YEAR = store.get('dash_grades_year') === '3' ? '3' : '2';
 let PERF_MISSING_ERR = '';
 let PERF_STU_OPEN = false;
+let PERF_STU_BAN = '', PERF_STU_TITLE = ''; // v204 — 학생별 점수·조정에서 고른 반·평가(다시 그려도 유지, ''=평가 전체)
 function gradesYearRows_(rows){ return (rows || []).filter(r => String(r.studentId).charAt(0) === GRADES_YEAR); }
 /* 점수 조정·확인 완료 뒤: 학생 목록만 다시 그리던 것(v98~v101)에 더해 «지금 할 일» 숫자·학기말 합계·묶음 요약도 맞춘다.
  * 현황 표(dashRenderPerfStatus_)는 다시 그리지 않는다 — 학생별 점수·조정에서 고른 반·필터가 풀리기 때문(↻ 새로고침이 맞춘다). */
@@ -337,8 +338,11 @@ function dashRenderPerfStatus_(){
   const byBan = {};
   rows.forEach(r => { (byBan[r.studentId.slice(0, 3)] = byBan[r.studentId.slice(0, 3)] || []).push(r); });
   const banKeys = Object.keys(byBan).sort();
+  const titles = Array.from(new Set(rows.map(r => r.title))); // v204 — 평가가 여럿이면 숫자는 «학생×평가» 칸 수
+  const multi = titles.length > 1;
+  const banPick = banKeys.indexOf(PERF_STU_BAN) >= 0 ? PERF_STU_BAN : (banKeys[0] || ''); // 기억한 반이 이 학년에 없으면 첫 반만 보여 주고 기억은 그대로
   // v101: 응답한 뒤 점수가 바뀐 학생은 «재확인 대기»로 따로 센다(학생이 새 점수를 다시 눌러야 풀림). 한 행 합계 = 학생 수.
-  const head = '<tr><th class="l">반</th><th>학생 수</th><th>이상 없음</th><th>이상 있음</th><th>재확인 대기</th><th>아직 안 누름</th></tr>';
+  const head = '<tr><th class="l">반</th><th>' + (multi ? '점수 칸<br><small>학생×평가 ' + titles.length + '개</small>' : '학생 수') + '</th><th>이상 없음</th><th>이상 있음</th><th>재확인 대기</th><th>아직 안 누름</th></tr>';
   const trs = banKeys.map(k => {
     const list = byBan[k];
     const wait = list.filter(perfAdminChanged_).length;
@@ -350,22 +354,26 @@ function dashRenderPerfStatus_(){
   const asks = rows.filter(r => r.response === '이상 있음' && !perfAdminChanged_(r)).sort((a, b) => a.studentId.localeCompare(b.studentId));
   const changed = rows.filter(perfAdminChanged_).sort((a, b) => a.studentId.localeCompare(b.studentId));
   const noneAll = rows.filter(r => !r.response).length; // v107
+  const noneStu = new Set(rows.filter(r => !r.response).map(r => r.studentId)).size; // v204 — 평가가 여럿이면 학생 수와 건수가 다르다
   if(note) note.textContent = '응답 ' + (rows.length - noneAll) + '/' + rows.length + ' · 이상 있음 ' + asks.length + ' · 재확인 ' + changed.length;
   // v188: 반별 응답 칩(v105)은 바로 아래 표와 같은 숫자라 뺐다. 미응시자 단추(v175)는 위 미응시자 카드로 옮겼다.
-  box.innerHTML = '<div class="gt-tools"><button type="button" class="perf-askbtn perf-askbtn-ov" onclick="perfOverviewOpen_(\'\')">🗂️ 반별 한눈에 보기</button><button type="button" class="perf-askbtn perf-askbtn-none" onclick="perfNoneOpen_(\'\')">👀 아직 안 누른 학생 (' + noneAll + '명)</button></div>'
+  box.innerHTML = '<div class="gt-tools"><button type="button" class="perf-askbtn perf-askbtn-ov" onclick="perfOverviewOpen_(\'\')">🗂️ 반별 한눈에 보기</button><button type="button" class="perf-askbtn perf-askbtn-none" onclick="perfNoneOpen_(\'\')">👀 아직 안 누른 학생 (' + noneStu + '명' + (multi && noneAll !== noneStu ? ' · ' + noneAll + '건' : '') + ')</button></div>'
     + '<div class="perf-stat-wrap"><table class="grade-table perf-stat">' + head + trs + '</table></div>'
     + (changed.length ? '<p class="dash-section-title">🔔 점수가 바뀌어 재확인 대기 (' + changed.length + '명)</p>' // v101
         + '<p class="dash-hint">응답 뒤에 점수가 바뀐 학생이에요. 학생 화면에 «점수가 달라졌어요» 안내가 뜨고, 새 점수를 보고 다시 누르면 이 목록에서 빠져요.</p>'
-        + '<div class="perf-asklist">' + changed.map(r => '<button type="button" class="perf-askbtn perf-askbtn-wait" onclick="dashLoadPerfEvidence_(\'' + escapeHtml(r.studentId) + '\')">'
-        + escapeHtml(r.studentId + ' ' + r.name + ' ' + r.answeredScore + '→' + r.score + '점') + '</button>').join('') + '</div>' : '')
-    + '<p class="dash-section-title">⚠️ 이상 있음 (' + asks.length + '명)</p>'
-    + (asks.length ? '<p class="dash-hint">확인 완료 ' + asks.filter(r => r.checked).length + '명 / ' + asks.length + '명</p>' // v99
-        + '<div class="perf-asklist">' + asks.map(r => '<button type="button" id="perfAsk_' + escapeHtml(r.studentId) + '" class="perf-askbtn' + (r.checked ? ' is-checked' : '') + '" onclick="dashLoadPerfEvidence_(\'' + escapeHtml(r.studentId) + '\')">'
-        + escapeHtml(perfAskLabel_(r)) + '</button>').join('') + '</div>' : '<p class="dash-hint">없어요.</p>')
-    + '<details class="perf-grp gt-sub" id="perfStuFold"' + (PERF_STU_OPEN ? ' open' : '') + ' ontoggle="PERF_STU_OPEN = this.open"><summary>학생별 점수·조정 <span class="perf-grp-note">반을 골라 한 학생씩</span></summary><div class="perf-grp-body">' // v188 — 누를 때만 펼침
-    + '<div class="filters"><select id="perfBanSel" onchange="dashRenderPerfStudents_()" aria-label="반 고르기">'
-    + banKeys.map(k => '<option value="' + k + '">' + perfBanName_(k) + '</option>').join('')
-    + '</select></div><div id="perfStudentBox"></div></div></details>';
+        + '<div class="perf-asklist">' + changed.map(r => '<button type="button" class="perf-askbtn perf-askbtn-wait" onclick="perfOpenEvidence_(' + perfRowIdx_(r) + ')">' // v204 행 번호로
+        + escapeHtml(r.studentId + ' ' + r.name + ' ' + r.answeredScore + '→' + r.score + '점') + (multi ? '<small class="perf-ttl">' + escapeHtml(perfShortTitle_(r.title)) + '</small>' : '') + '</button>').join('') + '</div>' : '')
+    + '<p class="dash-section-title">⚠️ 이상 있음 (' + asks.length + (multi ? '건' : '명') + ')</p>'
+    + (asks.length ? '<p class="dash-hint">확인 완료 ' + asks.filter(r => r.checked).length + ' / ' + asks.length + (multi ? '건 · 누르면 그 평가의 근거가 열려요' : '명') + '</p>' // v99
+        + '<div class="perf-asklist">' + asks.map(r => '<button type="button" id="perfAsk_' + perfRowIdx_(r) + '" class="perf-askbtn' + (r.checked ? ' is-checked' : '') + '" onclick="perfOpenEvidence_(' + perfRowIdx_(r) + ')">'
+        + perfAskLabelHtml_(r, multi) + '</button>').join('') + '</div>' : '<p class="dash-hint">없어요.</p>')
+    + '<details class="perf-grp gt-sub" id="perfStuFold"' + (PERF_STU_OPEN ? ' open' : '') + ' ontoggle="PERF_STU_OPEN = this.open"><summary>학생별 점수·조정 <span class="perf-grp-note">반' + (multi ? '·평가' : '') + '를 골라 한 학생씩</span></summary><div class="perf-grp-body">' // v188 — 누를 때만 펼침
+    + '<div class="filters"><select id="perfBanSel" onchange="PERF_STU_BAN = this.value; dashRenderPerfStudents_()" aria-label="반 고르기">'
+    + banKeys.map(k => '<option value="' + k + '"' + (k === banPick ? ' selected' : '') + '>' + perfBanName_(k) + '</option>').join('')
+    + '</select>'
+    + (multi ? '<select id="perfTitleSel" onchange="PERF_STU_TITLE = this.value; dashRenderPerfStudents_()" aria-label="평가 고르기"><option value="">평가 전체</option>' // v204
+      + titles.map(t => '<option value="' + escapeHtml(t) + '"' + (t === PERF_STU_TITLE ? ' selected' : '') + '>' + escapeHtml(perfShortTitle_(t)) + '</option>').join('') + '</select>' : '')
+    + '</div><div id="perfStudentBox"></div></div></details>';
   dashRenderPerfStudents_();
 }
 /* v97 — 이상 있음 학생 한 명의 점수 산출 근거 팝업 (교사 전용, mode=perfEvidenceAdmin). 학생 화면에는 이 데이터가 내려가지 않는다.
@@ -414,6 +422,15 @@ function perfTopic_(text){
 /* v107 — «아직 안 누름» 명단 팝업(교사 전용, 읽기 전용이라 PREVIEW_MODE 가드 불필요). 반 키(예 101) 또는 ''(전체)를 받아
  * 반별로 묶어 보여 주고, 복사 버튼은 알림장·메신저에 붙여 쓸 "1학년 1반 (N명): 이름, 이름" 줄을 만든다. 데이터는 PERF_ADMIN_ROWS 그대로(추가 fetch 없음). */
 function perfBanName_(k){ return Number(k.slice(0, 1)) + '학년 ' + Number(k.slice(1)) + '반'; }
+/* v204 — 2학년은 학생 한 명에 평가가 여러 개(PERF_ADMIN_ROWS 한 행 = 학생×평가). 예전 화면은 학번만으로 행을 찾아
+ * «근거 보기»가 늘 글별 근거가 있는 포트폴리오만 열고, «점수 조정»은 그 학생의 첫 평가를 바꿨다(12-01 효니 «포트폴리오만 보이는데»).
+ * 이제 단추는 행 번호(PERF_ADMIN_ROWS 위치)를 넘기고, 평가가 여럿인 학년은 단추·칩에 평가 이름을 붙인다. */
+function perfRowAt_(i){ return PERF_ADMIN_ROWS[Number(i)] || null; }
+function perfRowIdx_(r){ return PERF_ADMIN_ROWS.indexOf(r); }
+/* ①②③은 포털 글꼴에서 ⓘ처럼 깨져 보여(v203과 같은 이유) (1)(2)(3)으로 */
+function perfShortTitle_(t){ return String(t || '').replace(/^역사[AB]\s*·\s*/, '').replace(/^생각쑥쑥탐구\s*/, '').replace(/[①-⑳]/g, c => '(' + (c.charCodeAt(0) - 0x245F) + ')'); }
+function perfMultiTitle_(){ return new Set(gradesYearRows_(PERF_ADMIN_ROWS).map(r => r.title)).size > 1; }
+function perfOpenEvidence_(i){ const r = perfRowAt_(i); if(r) dashLoadPerfEvidence_(r.studentId, r.title); }
 function perfNoneCell_(k, n){
   return n ? '<button type="button" class="perf-none-num" title="누르면 명단이 열려요" onclick="perfNoneOpen_(\'' + escapeHtml(k) + '\')">' + n + '</button>' : '0';
 }
@@ -428,19 +445,23 @@ function perfNoneGroups_(ban){
 function perfNoneOpen_(ban){
   const g = perfNoneGroups_(ban), keys = Object.keys(g).sort();
   const total = keys.reduce((n, k) => n + g[k].length, 0);
-  const all = PERF_ADMIN_ROWS.filter(r => ban ? r.studentId.slice(0, 3) === ban : r.studentId.charAt(0) === GRADES_YEAR).length; // v188 — 전체 = 고른 학년
-  const title = (ban ? perfBanName_(ban) + ' ' : GRADES_YEAR + '학년 ') + '아직 안 누른 학생 ' + total + '명';
+  /* v204 — 평가가 여럿인 학년은 한 학생이 여러 건이라 «명»은 학생 수, 건수는 따로(복사 숫자와 맞춤) */
+  const stuN = list => new Set(list.map(r => r.studentId)).size;
+  const multi = perfMultiTitle_();
+  const allRows = PERF_ADMIN_ROWS.filter(r => ban ? r.studentId.slice(0, 3) === ban : r.studentId.charAt(0) === GRADES_YEAR); // v188 — 전체 = 고른 학년
+  const all = stuN(allRows), totalStu = keys.reduce((n, k) => n + stuN(g[k]), 0);
+  const title = (ban ? perfBanName_(ban) + ' ' : GRADES_YEAR + '학년 ') + '아직 안 누른 학생 ' + totalStu + '명' + (multi && total !== totalStu ? ' (' + total + '건)' : '');
   if(!total){ perfModalOpen_(title, '', '<p class="dash-hint">모두 눌렀어요 🎉</p>'); return; }
-  const body = '<p class="dash-hint">«이상 없음/이상 있음»을 한 번도 누르지 않은 학생이에요. 전체 ' + all + '명 중 ' + total + '명. 점수가 바뀌어 다시 눌러야 하는 학생은 «재확인 대기»라서 여기엔 안 들어와요.</p>'
+  const body = '<p class="dash-hint">«이상 없음/이상 있음»을 한 번도 누르지 않은 학생이에요. 전체 ' + all + '명 중 ' + totalStu + '명' + (multi ? '(평가별로 ' + total + '건 — 칩마다 평가 이름)' : '') + '. 점수가 바뀌어 다시 눌러야 하는 학생은 «재확인 대기»라서 여기엔 안 들어와요.</p>'
     + '<div class="perf-none-actions"><button type="button" class="perf-askbtn" onclick="perfNoneCopy_(\'' + escapeHtml(ban) + '\')">📋 명단 복사</button>'
     + '<button type="button" class="perf-askbtn" onclick="dashLoadPerfStatus_().then(() => perfNoneOpen_(\'' + escapeHtml(ban) + '\'))">↻ 새로고침</button></div>'
-    + keys.map(k => '<details class="perf-grp perf-none-grp" open><summary>' + perfBanName_(k) + ' <span class="perf-none-cnt">' + g[k].length + '명</span></summary>'
-      + '<div class="perf-asklist perf-none-list">' + g[k].map(r => '<span class="perf-none-chip">' + escapeHtml(Number(r.studentId.slice(3)) + '번 ' + r.name) + '</span>').join('') + '</div></details>').join('');
+    + keys.map(k => '<details class="perf-grp perf-none-grp" open><summary>' + perfBanName_(k) + ' <span class="perf-none-cnt">' + stuN(g[k]) + '명' + (multi && g[k].length !== stuN(g[k]) ? ' · ' + g[k].length + '건' : '') + '</span></summary>'
+      + '<div class="perf-asklist perf-none-list">' + g[k].map(r => '<span class="perf-none-chip">' + escapeHtml(Number(r.studentId.slice(3)) + '번 ' + r.name) + (perfMultiTitle_() ? '<small class="perf-ttl">' + escapeHtml(perfShortTitle_(r.title)) + '</small>' : '') + '</span>').join('') + '</div></details>').join(''); // v204 평가 이름
   perfModalOpen_(title, '수행평가 점수 확인', body);
 }
 async function perfNoneCopy_(ban){
   const g = perfNoneGroups_(ban), keys = Object.keys(g).sort();
-  const lines = keys.map(k => perfBanName_(k) + ' (' + g[k].length + '명): ' + g[k].map(r => r.name).join(', '));
+  const lines = keys.map(k => { const names = Array.from(new Set(g[k].map(r => r.name))); return perfBanName_(k) + ' (' + names.length + '명): ' + names.join(', '); }); // v204 평가가 여럿이면 같은 학생이 여러 행 → 이름은 한 번만
   try{ await navigator.clipboard.writeText('수행평가 점수 확인 — 아직 안 누른 학생\n' + lines.join('\n')); showToast('명단을 복사했어요.'); }
   catch(e){ showToast('복사에 실패했어요.'); }
 }
@@ -458,8 +479,12 @@ function perfOverviewOpen_(ban){
   const defs = [['none', '❔ 아직 안 누름', 'perf-ov-none'], ['wait', '🔔 재확인 대기', 'perf-ov-wait'], ['ask', '⚠️ 이상 있음', 'perf-ov-ask'], ['ok', '✅ 이상 없음', 'perf-ov-ok']];
   const chip = (r, st) => {
     const extra = st === 'wait' ? ' ' + r.answeredScore + '→' + r.score + '점' : (st === 'ask' && r.checked ? ' ✓확인함' : '');
-    return '<span class="perf-ov-chip ' + st + '">' + escapeHtml(Number(r.studentId.slice(3)) + '번 ' + r.name + extra) + '</span>';
+    const ttl = multi ? '<small class="perf-ttl">' + escapeHtml(perfShortTitle_(r.title)) + '</small>' : ''; // v204
+    return (st === 'ask' || st === 'wait')
+      ? '<button type="button" class="perf-ov-chip ' + st + '" onclick="perfOpenEvidence_(' + perfRowIdx_(r) + ')">' + escapeHtml(Number(r.studentId.slice(3)) + '번 ' + r.name + extra) + ttl + '</button>'
+      : '<span class="perf-ov-chip ' + st + '">' + escapeHtml(Number(r.studentId.slice(3)) + '번 ' + r.name + extra) + ttl + '</span>';
   };
+  const multi = perfMultiTitle_();
   const cards = show.map(k => {
     const list = rows.filter(r => r.studentId.slice(0, 3) === k);
     const by = { none: [], wait: [], ask: [], ok: [] };
@@ -475,7 +500,7 @@ function perfOverviewOpen_(ban){
     + bans.map(k => '<button type="button" class="perf-askbtn' + (k === ban ? ' is-checked' : '') + '" onclick="perfOverviewOpen_(\'' + k + '\')">' + perfBanName_(k) + '</button>').join('')
     + '<button type="button" class="perf-askbtn" onclick="dashLoadPerfStatus_().then(() => perfOverviewOpen_(\'' + ban + '\'))">↻ 새로고침</button></div>';
   perfModalOpen_((ban ? perfBanName_(ban) + ' ' : GRADES_YEAR + '학년 ') + '반별 한눈에 보기', '수행평가 점수 확인', tabs + (cards || '<p class="dash-hint">올라온 학생이 없어요.</p>')
-    + '<p class="dash-hint">«이상 있음»의 ✓는 선생님이 확인 완료한 학생이에요. 이상 있음 학생의 근거는 현황 화면의 이상 있음 버튼에서 열어요.</p>');
+    + '<p class="dash-hint">«이상 있음»의 ✓는 선생님이 확인 완료한 학생이에요. 이상 있음·재확인 대기 칩을 누르면 그 평가의 근거가 열려요.</p>');
 }
 let PERF_UI_KEEP = null;
 /* v98 — 글 하나의 점수 조정(교사). POST adjustPerfPostScore → 반영 글·총점 재계산은 백엔드가 한다. */
@@ -492,27 +517,33 @@ async function dashAdjustPerfPost_(order, score){
   body.querySelectorAll('.perf-grp').forEach(g => { PERF_UI_KEEP.open[g.dataset.s] = g.open; });
   try{
     const data = await dashPost_({ action:'adjustPerfPostScore', studentId:d.sid, title:d.title, order, score, reason }, '조정 실패');
-    const stu = PERF_ADMIN_ROWS.find(x => x.studentId === d.sid);
+    const stu = PERF_ADMIN_ROWS.find(x => x.studentId === d.sid && x.title === d.title); // v204 — 평가까지 맞는 행
     if(stu) stu.score = data.total;
     showToast('✅ ' + order + '번째 글 ' + data.previousPost + '점 → ' + data.score + '점, 총점 ' + data.previousTotal + '점 → ' + data.total + '점');
-    await dashLoadPerfEvidence_(d.sid);
+    await dashLoadPerfEvidence_(d.sid, d.title);
     if(typeof dashRenderPerfStudents_ === 'function') dashRenderPerfStudents_();
     gradesSyncAfterEdit_(); // v188
   }catch(e){
     showToast('❌ ' + e.message + ' (백엔드 재배포 전이면 안 돼요)');
   }
 }
-async function dashLoadPerfEvidence_(sid){
-  const stu = PERF_ADMIN_ROWS.find(x => x.studentId === sid);
+/* v204 — title을 받는다. 글별 근거(수행평가근거 시트)는 패들렛형 평가(포트폴리오)에만 있어서, 예전엔 어떤 평가를 눌러도 포트폴리오가 떴다.
+ * 이제 그 평가의 글별 근거만 보이고, 없으면 영역별 근거(v203 수행평가근거상세) 카드 + 확인 완료·메모를 그 평가 이름으로 보여 준다. */
+async function dashLoadPerfEvidence_(sid, title){
+  const stu = PERF_ADMIN_ROWS.find(x => x.studentId === sid && (!title || x.title === title));
+  if(!title && stu) title = stu.title;
   if(!(PERF_UI_KEEP && PERF_UI_KEEP.sid === sid)) PERF_UI_KEEP = null; // 조정 뒤 다시 불러올 때만 펼침·스크롤 유지
-  perfModalOpen_(sid + ' ' + (stu ? stu.name : ''), '수행평가 점수 근거', '<p class="dash-hint">불러오는 중…</p>');
+  perfModalOpen_(sid + ' ' + (stu ? stu.name : ''), title ? perfShortTitle_(title) + ' · 점수 근거' : '수행평가 점수 근거', '<p class="dash-hint">불러오는 중…</p>');
   try{
     const res = await fetch(CONFIG.WEBAPP_URL + '?mode=perfEvidenceAdmin&token=' + encodeURIComponent(TOKEN) + '&studentId=' + encodeURIComponent(sid));
     const data = await res.json();
     if(data.result !== 'success') throw new Error(data.message || '조회 실패');
-    const rows = (data.rows || []).sort((a, b) => a.order - b.order);
-    if(!rows.length){ $('perfModalBody').innerHTML = '<p class="dash-hint">올라온 근거가 없어요.</p>'; return; }
-    perfModalRender_(sid, stu, rows, (data.memos || []).filter(m => m.title === rows[0].title)); // v99: 교사 메모(재배포 전엔 없음)
+    const all = (data.rows || []).sort((a, b) => a.order - b.order);
+    if(!title && all.length) title = all[0].title;
+    const rows = all.filter(r => r.title === title);
+    const memos = (data.memos || []).filter(m => m.title === title); // v99: 교사 메모(재배포 전엔 없음)
+    if(rows.length){ perfModalRender_(sid, stu, rows, memos); return; }
+    await perfDetailModalRender_(sid, stu, title, memos);
   }catch(e){
     $('perfModalBody').innerHTML = '<p class="dash-hint">❌ 근거를 불러오지 못했어: ' + escapeHtml(e.message) + ' (백엔드 재배포 전이면 안 열려요)</p>';
   }
@@ -565,9 +596,34 @@ function perfModalRender_(sid, stu, rows, memos){
     + '<div class="perf-memo" id="perfMemo_0">' + perfMemoHtml_(0, memos) + '</div></div>';
   perfModalOpen_(sid + ' ' + name, '수행평가 점수 근거 · 패들렛 원문 기준 · 주제는 글 첫 줄에서 읽어 온 거예요',
     sum + bar + grp + '<div class="perf-modal-foot"><button type="button" class="btn-sm" onclick="perfCopyFeedback_()">피드백용 요약 복사</button>'
+    + (typeof perfWhyOpen_ === 'function' ? '<button type="button" class="btn-sm btn-ghost" onclick="perfWhyFromModal_()">📋 다른 평가 근거도 보기</button>' : '') // v204
     + '<button type="button" class="btn-sm btn-ghost" onclick="perfModalClose_()">닫기</button></div>');
   if(PERF_UI_KEEP && PERF_UI_KEEP.sid === sid){ $('perfModalBody').scrollTop = PERF_UI_KEEP.scroll; PERF_UI_KEEP = null; }
   else{ const fl = $('perfModalBody').querySelector('.perf-evid-flag'); if(fl) fl.scrollIntoView({ block:'start' }); } // v100: 처음 열 땐 메모 달린 글부터
+}
+/* v204 — 글별 근거가 없는 평가(클리포 과제·독서 등): v203 영역별 근거 카드(pwCardHtml_, js/14) + 그 평가의 확인 완료·학생 전체 메모.
+ * 글 점수 조정·피드백 복사는 글별 근거가 있는 평가에만 있다(여기선 점수 조정은 학생별 카드의 «점수 조정»). */
+async function perfDetailModalRender_(sid, stu, title, memos){
+  const name = stu ? stu.name : '';
+  let d = null, err = '';
+  try{ d = typeof pwDetailFor_ === 'function' ? await pwDetailFor_(sid, title) : null; }catch(e){ err = e.message; }
+  const checked = memos.some(m => m.order === 0 && m.checked);
+  PERF_EVID_LAST = { sid, name, showScore: stu ? stu.score : '', max: stu ? stu.max : '', rows: [], usedSum: 0, used: [], title, memos, checked, detailOnly: true };
+  /* 카드 id(pwA_영역)는 «점수 근거 보기» 창의 이동 목표라 여기선 뗀다(같은 id 두 개 방지) */
+  const card = typeof pwCardHtml_ === 'function' ? pwCardHtml_({ title, row: stu, d, order: 0 }, 0).replace(/ id="pwA_[^"]*"/, '') : '';
+  const bar = '<div class="perf-memo-bar"><button type="button" id="perfCheckBtn" class="btn-sm btn-ghost perf-check-btn' + (checked ? ' is-on' : '') + '"'
+    + ' aria-pressed="' + checked + '" onclick="perfCheckToggle_()">' + (checked ? '✓ 확인 완료' : '확인 완료로 표시') + '</button>'
+    + '<div class="perf-memo" id="perfMemo_0">' + perfMemoHtml_(0, memos) + '</div></div>';
+  perfModalOpen_(sid + ' ' + name, perfShortTitle_(title) + ' · 점수 근거',
+    (err ? '<p class="dash-hint">❌ 근거를 불러오지 못했어: ' + escapeHtml(err) + '</p>' : '') + '<div class="perf-why-in">' + card + '</div>' + bar
+    + '<div class="perf-modal-foot">' + (typeof perfWhyOpen_ === 'function' ? '<button type="button" class="btn-sm" onclick="perfWhyFromModal_()">📋 이 학생 다른 평가도 크게 보기</button>' : '')
+    + '<button type="button" class="btn-sm btn-ghost" onclick="perfModalClose_()">닫기</button></div>');
+}
+function perfWhyFromModal_(){
+  const d = PERF_EVID_LAST;
+  if(!d || typeof perfWhyOpen_ !== 'function') return;
+  perfModalClose_();
+  perfWhyOpen_(d.sid, d.title);
 }
 /* v99 — 교사 메모(글마다·학생 전체, order 0)와 확인 완료 표시. 저장은 POST savePerfMemo → 백엔드 시트 `수행평가메모`.
  * 평소엔 «✎ 교사 메모 남기기» 버튼만 보이고, 누르면 그 자리에 입력창이 열린다. 학생 화면에는 내려가지 않는다. */
@@ -601,7 +657,7 @@ async function perfMemoPost_(body){
   let m = d.memos.find(x => x.order === data.order);
   if(!m){ m = { title:d.title, order:data.order, memo:'', checked:false }; d.memos.push(m); }
   m.memo = data.memo; m.checked = data.checked; m.at = data.at;
-  const stu = PERF_ADMIN_ROWS.find(x => x.studentId === d.sid);
+  const stu = PERF_ADMIN_ROWS.find(x => x.studentId === d.sid && x.title === d.title); // v204 — 그 평가 행만
   if(stu){ stu.checked = d.memos.some(x => x.order === 0 && x.checked); stu.memoCount = d.memos.filter(x => x.memo).length; }
   return data;
 }
@@ -643,11 +699,15 @@ async function perfCheckToggle_(){
 function perfAskLabel_(r){
   return (r.checked ? '✓ ' : '') + r.studentId + ' ' + r.name + ' ' + r.score + '점 · ' + (r.checked ? '확인 완료' : '근거 보기');
 }
+/* v204 — 평가가 여럿인 학년은 단추에 평가 이름을 한 줄 더 */
+function perfAskLabelHtml_(r, multi){
+  return escapeHtml(perfAskLabel_(r)) + (multi ? '<small class="perf-ttl">' + escapeHtml(perfShortTitle_(r.title)) + '</small>' : '');
+}
 function perfRefreshAdminLists_(){
   const d = PERF_EVID_LAST;
-  const r = d && PERF_ADMIN_ROWS.find(x => x.studentId === d.sid);
-  const b = d && $('perfAsk_' + d.sid);
-  if(r && b){ b.textContent = perfAskLabel_(r); b.classList.toggle('is-checked', !!r.checked); }
+  const r = d && PERF_ADMIN_ROWS.find(x => x.studentId === d.sid && x.title === d.title); // v204
+  const b = r && $('perfAsk_' + perfRowIdx_(r));
+  if(r && b){ b.innerHTML = perfAskLabelHtml_(r, perfMultiTitle_()); b.classList.toggle('is-checked', !!r.checked); }
   dashRenderPerfStudents_();
   gradesSyncAfterEdit_(); // v188 — «확인 전 N» 숫자도
 }
@@ -675,8 +735,12 @@ function perfStuFilter_(f){ PERF_STU_FILTER = f; dashRenderPerfStudents_(); }
 function dashRenderPerfStudents_(){
   const sel = $('perfBanSel'), box = $('perfStudentBox');
   if(!sel || !box) return;
-  const all = PERF_ADMIN_ROWS.filter(r => r.studentId.slice(0, 3) === sel.value)
-    .sort((a, b) => a.studentId.localeCompare(b.studentId));
+  const multi = perfMultiTitle_();
+  const tSel = $('perfTitleSel');
+  const tWant = tSel ? tSel.value : '';
+  /* v204 — 평가가 여럿이면 «평가» 고르기로 거르고, 같은 학생의 평가는 평가 순서대로 붙여 둔다 */
+  const all = PERF_ADMIN_ROWS.filter(r => r.studentId.slice(0, 3) === sel.value && (!multi || !tWant || r.title === tWant))
+    .sort((a, b) => a.studentId.localeCompare(b.studentId) || String(a.title).localeCompare(String(b.title)));
   const st = r => perfStatusOf_(r);
   const todo = r => st(r) === 'none' || st(r) === 'wait' || (st(r) === 'ask' && !r.checked);
   const FILTERS = [['all', '전체', all.length], ['todo', '챙길 학생', all.filter(todo).length], ['none', '안 누름', all.filter(r => st(r) === 'none').length],
@@ -686,21 +750,23 @@ function dashRenderPerfStudents_(){
   const LBL = { none:'아직 안 누름', wait:'재확인 대기', ask:'이상 있음', ok:'이상 없음' };
   const tabs = '<div class="perf-stu-tabs">' + FILTERS.map(x => '<button type="button" class="perf-stu-tab' + (f === x[0] ? ' is-on' : '') + '" onclick="perfStuFilter_(\'' + x[0] + '\')">' + x[1] + ' <b>' + x[2] + '</b></button>').join('') + '</div>';
   const rowsHtml = list.map(r => {
-    const k = st(r), sid = escapeHtml(r.studentId);
+    const k = st(r), sid = escapeHtml(r.studentId), i = perfRowIdx_(r); // v204 — 단추는 행 번호로(학번만으론 평가를 못 가름)
     const chip = '<span class="perf-stu-st s-' + k + '">' + LBL[k] + (k === 'wait' ? ' ' + escapeHtml(String(r.answeredScore)) + '→' + r.score + '점' : '') + '</span>'
       + (r.checked ? '<span class="perf-checked-tag">✓ 확인함</span>' : '') + (r.memoCount ? '<span class="perf-memo-tag">메모 ' + r.memoCount + '</span>' : '');
-    return '<div class="perf-stu s-' + k + '"><div class="perf-stu-who"><span class="perf-stu-no">' + sid + '</span><b class="perf-stu-name">' + escapeHtml(r.name) + '</b></div>'
+    return '<div class="perf-stu s-' + k + '"><div class="perf-stu-who"><span class="perf-stu-no">' + sid + '</span><b class="perf-stu-name">' + escapeHtml(r.name) + '</b>'
+      + (multi && !tWant ? '<small class="perf-ttl">' + escapeHtml(perfShortTitle_(r.title)) + '</small>' : '') + '</div>'
       + '<div class="perf-stu-score"><b>' + r.score + '</b><span>/ ' + r.max + '점</span></div>'
       + '<div class="perf-stu-state">' + chip + '</div>'
-      + '<div class="perf-stu-acts"><button type="button" class="perf-stu-btn" onclick="dashAdjustPerfScore_(\'' + sid + '\')">점수 조정</button>'
-      + '<button type="button" class="perf-stu-btn perf-stu-btn-main" onclick="dashLoadPerfEvidence_(\'' + sid + '\')">근거 보기</button></div></div>';
+      + '<div class="perf-stu-acts"><button type="button" class="perf-stu-btn" onclick="dashAdjustPerfScore_(' + i + ')">점수 조정</button>'
+      + '<button type="button" class="perf-stu-btn perf-stu-btn-main" onclick="perfOpenEvidence_(' + i + ')">근거 보기</button></div></div>';
   }).join('');
   box.innerHTML = tabs + '<div class="perf-stu-list">' + (rowsHtml || '<p class="dash-hint">이 조건에 맞는 학생이 없어요 🎉</p>') + '</div>';
 }
-async function dashAdjustPerfScore_(sid){
-  const r = PERF_ADMIN_ROWS.find(x => x.studentId === sid);
+async function dashAdjustPerfScore_(i){
+  const r = perfRowAt_(i); // v204 — 행 번호로(예전엔 학번으로 찾아 2학년은 첫 평가가 바뀌었다)
   if(!r) return;
-  const v = prompt(r.studentId + ' ' + r.name + ' — 현재 ' + r.score + '점 / ' + r.max + '점\n새 점수를 입력하세요 (0~' + r.max + ', 소수 가능)', String(r.score));
+  const sid = r.studentId;
+  const v = prompt(r.studentId + ' ' + r.name + ' · ' + perfShortTitle_(r.title) + ' — 현재 ' + r.score + '점 / ' + r.max + '점\n새 점수를 입력하세요 (0~' + r.max + ', 소수 가능)', String(r.score));
   if(v === null) return;
   const score = Number(String(v).trim());
   if(!isFinite(score) || String(v).trim() === '' || score < 0 || score > r.max){ showToast('❌ 점수는 0~' + r.max + ' 사이 숫자로 입력해 주세요.'); return; }
@@ -1301,7 +1367,7 @@ function dashClearSession_(){
   DASH_ROLE = 'full'; dashApplyRole_(); // v195 — 강사 화면에서 나가면 탭·숨김을 되돌린다(다음 로그인은 enterDash가 다시 정함)
   ROWS = []; FEEDBACKS = []; CLASS_FEEDBACKS = []; QUESTIONS = []; MESSAGES = [];
   DASH_STUDENT_ORDER = []; openDetailSid = null; PP_RECENT = [];
-  if(typeof perfWhyClear_ === 'function') perfWhyClear_(); /* v203 점수 근거 창 */ PA_DATA = null; PERF_ADMIN_ROWS = []; PERF_MISSING_LAST = null; CK_ADMIN_CACHE = null; PERF_SHOW = {}; if($('perfShowCard')){ $('perfShowCard').style.display = 'none'; $('perfShowCard').innerHTML = ''; } // v175: 미응시자 명단도 비움 · v196 공개 상태·띠도
+  if(typeof perfWhyClear_ === 'function') perfWhyClear_(); /* v203 점수 근거 창 */ PA_DATA = null; PERF_ADMIN_ROWS = []; PERF_STU_BAN = ''; PERF_STU_TITLE = ''; /* v204 */ PERF_MISSING_LAST = null; CK_ADMIN_CACHE = null; PERF_SHOW = {}; if($('perfShowCard')){ $('perfShowCard').style.display = 'none'; $('perfShowCard').innerHTML = ''; } // v175: 미응시자 명단도 비움 · v196 공개 상태·띠도
   if(typeof ctAutoStop_ === 'function') ctAutoStop_();
   if(typeof tdStop_ === 'function') tdStop_();
   if(typeof helpDashStop_ === 'function') helpDashStop_(); // v177 — 도움 요청 읽기 멈춤·숫자·창 제목 지움
