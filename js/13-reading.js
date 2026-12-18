@@ -576,10 +576,23 @@ function rdaJudgeCands_(v){
 function rdaSavePending_(){
   return rdaPostJudge_(Object.keys(RDA.pending).map(id => ({ id: id, judge: RDA.pending[id] })));
 }
+/* v208 점수 CSV = 백엔드 uploadPerfScores(95_perf_score.gs)가 읽는 rows 순서 그대로.
+ * 앞 10칸 = rows 한 줄 [학번, 이름, 점수, 반영글수, 3점, 2점, 1점, 0점, 작성글수, 비고] → 올리는 스크립트는 slice(0, 10)만 보내면 된다.
+ * 11·12칸 = 요청의 title·max(줄마다 같음). 13~15칸 «(교사용) 인정·기록·보류 수»는 올리지 않는 참고 칸(예전 CSV의 정보).
+ * 반영·3/2/1/0점·작성 글 칸은 0: 학생 화면 perfIsSimple_은 written·used가 0이어야 «점수형»(독서·클리포)으로 그리고,
+ * 0보다 크면 «작성한 글 N개 중 M개를 반영» 패들렛형 문장과 따로 확인 단추가 뜬다(11-30 2-1 독서 올리기도 0으로 보냄).
+ * 비고는 학생 점수 카드(perf-sub)에 그대로 보이므로 빈칸 — 학생 화면엔 교사 판정을 0건 보인다(독서 탭 규칙, 11-30 2-1 올리기도 빈칸). 검토자 지적으로 «기록 M회 중 N회 인정»을 뺌.
+ * 평가명은 11-30부터 포털에 올린 이름과 같게(«교과 독서»로 올리면 학생 화면에 카드가 하나 더 생긴다). */
+const READING_PERF_TITLE = '역사B · 역사 독서 활동';
+const RDA_SCORE_CSV_HEADER = ['학번', '이름', '점수', '반영 글 수', '3점 글', '2점 글', '1점 글', '0점 글', '작성 글 수', '비고', '평가명', '만점', '(교사용) 인정 수', '(교사용) 기록 수', '(교사용) 보류 수'];
+function rdaScoreCsvRow_(s){
+  const ok = s.recs.filter(r => r.judge === '인정').length;
+  const hold = s.recs.filter(r => r.judge === '보류').length;
+  return [s.sid, s.name, rdaScore_(ok), 0, 0, 0, 0, 0, 0, '', READING_PERF_TITLE, rdaScore_(READING_TARGET), ok, s.recs.length, hold];
+}
 /* CSV(BOM) — 고른 학년·반, 저장된 판정 기준 */
 function rdaCsv_(kind){
   const studs = rdaStudents_();
-  const savedOk = s => s.recs.filter(r => r.judge === '인정').length;
   let header, rows;
   if(kind === 'books'){
     header = ['학번', '이름', '권수', '독서 목록(도서명(저자))'];
@@ -592,8 +605,8 @@ function rdaCsv_(kind){
     studs.forEach(s => s.recs.forEach((r, i) => rows.push([s.sid, s.name, i + 1, r.title, r.author, r.date, rdPages_(r) || '', r.summary, r.fact, rdChoiceText_(r.choice), r.answer, r.judge, r.memo, r.createdAt, r.updatedAt,
       r.pageFrom, r.pageTo, r.underline, r.question, r.review, r.essay, r.isbn])));
   } else {
-    header = ['학번', '이름', '평가명', '점수', '만점', '인정 수', '기록 수', '보류 수'];
-    rows = studs.map(s => [s.sid, s.name, '교과 독서', rdaScore_(savedOk(s)), rdaScore_(READING_TARGET), savedOk(s), s.recs.length, s.recs.filter(r => r.judge === '보류').length]);
+    header = RDA_SCORE_CSV_HEADER;
+    rows = studs.map(rdaScoreCsvRow_);
   }
   if(!rows.length){ showToast('내려받을 기록이 없어요.'); return; }
   const esc = v => { let t = String(v == null ? '' : v); if(/^[=+\-@]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; }; // 엑셀 수식 주입 막기
