@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>나의 역사책 연말정산</title>
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/png" sizes="32x32" href="images/favicon-32.png">
+<meta name="theme-color" content="#EFE6D3">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<link rel="stylesheet" href="recap.css?v=209">
+<!-- v209 — 학생이 2학기에 포털에 쓴 자기 글을 자동 recap으로 넘겨 보고 «내 책 한 장»으로 남기는 수업 활동.
+     포털 커리큘럼에 활동(id «역사책_연말정산»)으로 등록해 연다. ?sid=&name=&padlet= 은 포털이 붙인다. ?preview=1&sample=0|1|many|long 은 가짜 자료. -->
+<script src="snippets/portal_auth.js"></script>
+</head>
+<body>
+<header class="bar" id="bar" hidden>
+  <button type="button" class="bar-back" id="backBtn">뒤로</button>
+  <p class="bar-where" id="where"></p>
+  <span class="bar-saved" id="savedMark" role="status"></span>
+</header>
+<main id="app" aria-live="off"></main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="config.js?v=194"></script>
+<script src="js/recap-core.js?v=209"></script>
+<script src="js/recap-card.js?v=209"></script>
+<script src="js/recap-sample.js?v=209"></script>
+<script src="js/recap.js?v=209"></script>
+</body>
+</html>

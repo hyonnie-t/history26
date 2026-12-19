@@ -451,7 +451,13 @@ function exitToLogin(){
   $('bookCover').classList.remove('opening');
   $('inputId').value = ''; $('inputName').value = '';
 }
-$('btnLogout').addEventListener('click', () => PREVIEW_FROM_DASH ? exitPreviewToDash_() : exitToLogin()); // v160 — 대시보드에서 온 미리보기는 «책 덮기»도 대시보드로(전엔 교사 토큰을 쥔 채 로그인 화면으로 갔다)
+$('btnLogout').addEventListener('click', () => {
+  if(PREVIEW_FROM_DASH) return exitPreviewToDash_();
+  // v209 — 연말정산(recap.html)에서 쓰다 만 글은 학생이 «책 덮기»를 직접 눌렀을 때만 지운다.
+  // exitToLogin()에 넣으면 로그인이 만료돼 저장에 실패한 학생의 글까지 사라진다.
+  if(SESSION) store.del('h26_recap_' + SESSION.studentId);
+  exitToLogin();
+}); // v160 — 대시보드에서 온 미리보기는 «책 덮기»도 대시보드로(전엔 교사 토큰을 쥔 채 로그인 화면으로 갔다)
 $('btnExitPreview').addEventListener('click', () => PREVIEW_FROM_DASH ? exitPreviewToDash_() : exitToLogin());
 
 /* ── 대시보드에서 "이 학생의 실제 학생 화면" 보기 (v64) ──
