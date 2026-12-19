@@ -61,6 +61,33 @@ for NN in $NEW_VNUMS; do
   CL_COUNT=$(grep -cE "\bv${NN}\b" CHANGELOG.md || true)
   if [ "${CL_COUNT:-0}" -eq 0 ] && [ "$NN" -lt "$CL_MAX" ]; then
     MSGS+=("v${NN}는 CHANGELOG.md 최신 기록(v${CL_MAX})보다 작은 번호인데 CHANGELOG.md엔 없음 — 오래된 번호를 실수로 재사용한 건 아닌지 확인.")
+    continue
+  fi
+
+  # v${NN}이 HEAD에도 CHANGELOG.md에도 없는 "이번에 처음 쓰는 번호"일 때 — 위 두 체크는
+  # HEAD/CHANGELOG 대비로만 보기 때문에, 같은 커밋 안에서 이 브랜드뉴 번호를 서로 무관한
+  # 두 기능에 실수로 겹쳐 썼으면 못 잡는다(실측 확인: 2026-12-18). 같은 기능이 여러 파일에
+  # 걸치면 보통 설명을 그대로 복붙하는 관례라(v163이 .sh 3개에 토씨 하나 안 틀리고 반복된 게
+  # 실례) — 추가된 줄들의 "vNN 뒤 설명"이 서로 포함관계 없이 다르면 서로 다른 기능일 가능성.
+  DESCS=$(echo "$DIFF" | grep -E '^\+' | grep -E "\bv${NN}\b" \
+    | sed -E "s/.*v${NN}//" | sed -E 's/^[[:space:][:punct:]]+//; s/[[:space:]]+$//' \
+    | sed '/^$/d' | sort -u)
+  DESC_N=$(echo "$DESCS" | sed '/^$/d' | wc -l)
+  if [ "${DESC_N:-0}" -gt 1 ]; then
+    DISTINCT=1
+    while IFS= read -r d1; do
+      [ -z "$d1" ] && continue
+      while IFS= read -r d2; do
+        [ -z "$d2" ] && continue
+        [ "$d1" = "$d2" ] && continue
+        case "$d1" in *"$d2"*) DISTINCT=0 ;; esac
+        case "$d2" in *"$d1"*) DISTINCT=0 ;; esac
+      done <<< "$DESCS"
+    done <<< "$DESCS"
+    if [ "$DISTINCT" -eq 1 ]; then
+      SAMPLE=$(echo "$DESCS" | sed '/^$/d' | head -3 | sed 's/^/    · /')
+      MSGS+=("새 번호 v${NN}이 이번 커밋 안에서 서로 다른 설명으로 여러 번 쓰임 — 서로 무관한 기능인데 번호가 겹친 건 아닌지 확인:"$'\n'"${SAMPLE}")
+    fi
   fi
 done
 

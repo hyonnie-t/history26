@@ -38,6 +38,10 @@ DIFF=$(git diff HEAD -- $FILES 2>/dev/null)
 [ -z "$DIFF" ] && exit 0
 
 TARGETS=("검수" "원문 대조|대조 전" "미확인" "\\[2차\\]|\\(2차\\)" "확인 전")
+# "확인 전" 뒤에 공백+따옴표가 바로 오는 꼴("확인 전 ' + 변수 + ..." 식 문자열)은 교사
+# 대시보드의 동적 카운트 이어붙이기 관용구다(07-dash-admin-boot.js에 이미 있음, 실측
+# 확인: 2026-12-18) — 정적 라벨이면 공백 없이 바로 따옴표로 끝나므로("확인 전") 안 걸린다.
+SAFE_IDIOM="확인 전 ['\"]"
 MSGS=()
 
 for S in "${TARGETS[@]}"; do
@@ -47,6 +51,12 @@ for S in "${TARGETS[@]}"; do
     [ -f "$f" ] || continue
     hc=$(git show "HEAD:$f" 2>/dev/null | grep -oE "$S" | wc -l)
     nc=$(grep -oE "$S" "$f" 2>/dev/null | wc -l)
+    if [ "$S" = "확인 전" ]; then
+      hc_safe=$(git show "HEAD:$f" 2>/dev/null | grep -oE "$SAFE_IDIOM" | wc -l)
+      nc_safe=$(grep -oE "$SAFE_IDIOM" "$f" 2>/dev/null | wc -l)
+      hc=$((hc - hc_safe))
+      nc=$((nc - nc_safe))
+    fi
     HEAD_COUNT=$((HEAD_COUNT + hc))
     NEW_COUNT=$((NEW_COUNT + nc))
   done
