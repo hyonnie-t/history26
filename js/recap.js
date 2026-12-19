@@ -10,7 +10,7 @@
   const auth = (window.H26Auth && H26Auth.get()) || null;
   const sid = PREVIEW ? '' : String(q.get('sid') || (auth && auth.sid) || '').replace(/\s+/g, '');
   const name = PREVIEW ? '홍길동' : String(q.get('name') || (auth && auth.name) || '').trim();
-  const DRAFT = 'h26_recap_' + sid; // 포털 «책 덮기»(js/05 exitToLogin)가 이 칸을 지운다
+  const DRAFT = 'h26_recap_' + sid; // 포털 «책 덮기»(js/05 btnLogout)가 이 칸을 지운다
   const padlet = (() => { try { const u = new URL(q.get('padlet') || ''); return u.protocol === 'https:' && /(^|\.)padlet\.com$/.test(u.hostname) ? u.href : ''; } catch (e) { return ''; } })();
 
   let W = [];                 // 다시 읽을 글
@@ -41,10 +41,13 @@
 
   /* ── 쓰던 것 남기기 ── */
   function draftRead() { try { return JSON.parse(localStorage.getItem(DRAFT) || 'null'); } catch (e) { return null; } }
-  function draftWrite() {
+  function draftWrite(afterSave) {
     if (PREVIEW || !sid) return;
     try {
-      if (saved && saved.key === C.stateKey(S)) localStorage.removeItem(DRAFT);
+      if (saved && saved.key === C.stateKey(S)) {
+        const d = afterSave && draftRead(); // 다른 탭이 쓰던 글이면 지우지 않는다
+        if (!d || C.stateKey(d.state) === saved.key) localStorage.removeItem(DRAFT);
+      }
       else localStorage.setItem(DRAFT, JSON.stringify({ at: Date.now(), base: saved ? saved.key : '', state: S }));
     } catch (e) { /* 저장소가 막힌 기기: 이 화면을 닫기 전까지만 남는다 */ }
   }
@@ -119,8 +122,11 @@
       if (r.result !== 'success') throw new Error(r.message || '저장하지 못했어요. 다시 저장해 주세요.');
       saved = { key };
       save = C.stateKey(S) === key ? { st: 'ok', msg: '' } : { st: 'idle', msg: '' }; // 보내는 사이 고쳤으면 아직 저장 전
-      draftWrite();
-    }).catch(e => { save = { st: 'bad', msg: e.message }; }).finally(() => { sending = null; paintSave(); });
+      draftWrite(true);
+    }).catch(e => { save = { st: 'bad', msg: e.message }; }).finally(() => {
+      sending = null; paintSave();
+      if (step === 'book' && save.st === 'idle') doSave(); // 저장하는 사이 고쳐서 다시 완성했으면 새 것도 저장
+    });
     return sending;
   }
   function paintSave() {
@@ -148,6 +154,7 @@
 
   const WHERE = { pick: '문장 고르기', pair: '나란히 보기', scene: '오래 남은 장면', changed: '바뀐 생각', next: '궁금한 것', title: '책 제목', book: '내 책 한 장' };
   function render(to) {
+    if (to === 'book' && C.isEmpty(S)) to = 'title';
     step = steps().indexOf(to) >= 0 ? to : 'cover';
     $('bar').hidden = step === 'cover';
     $('toast').classList.remove('on');
@@ -192,7 +199,7 @@
         el('button', { class: 'btn-text', type: 'button', 'aria-label': (i + 1) + '번째 문장 빼기', onclick: () => { S.picks = S.picks.filter((_, k) => k !== i); changed(); render('pick'); } }, '빼기')))),
       el('div', { class: 'tray-in' },
         el('span', { class: 'tray-n', role: 'status' }, n ? '고른 문장 ' + n + ' / ' + C.MAX_PICKS : '아직 고른 문장이 없어요'),
-        n > 0 && el('button', { class: 'btn-text', type: 'button', 'aria-expanded': String(trayOpen), onclick: () => { trayOpen = !trayOpen; paintTray(); } }, trayOpen ? '접기' : '보기'),
+        n > 0 && el('button', { class: 'btn-text', type: 'button', 'aria-expanded': String(trayOpen), id: 'trayBtn', onclick: () => { trayOpen = !trayOpen; paintTray(); $('trayBtn').focus(); } }, trayOpen ? '접기' : '보기'),
         el('button', { class: 'btn', type: 'button', disabled: n === 0 && W.length >= C.MIN_WRITINGS, onclick: next }, n || W.length >= C.MIN_WRITINGS ? '다 골랐어요' : '안 고르고 넘어가기')));
   }
   let trayOpen = false;
@@ -231,14 +238,22 @@
     const one = key === 'title';
     const box = el(one ? 'input' : 'textarea', { id, class: one ? 'line' : null, maxlength: max, value: S[key], 'aria-describedby': id + 'N', autocomplete: 'off' });
     const n = () => { cnt.textContent = C.len(box.value) + ' / ' + max + '자'; };
-    box.addEventListener('input', () => { S[key] = box.value; n(); changed(); const b = $('nextBtn'); if (b && b.dataset.skip) b.textContent = C.clean(S[key]) ? '다음' : '건너뛰기'; });
+    box.addEventListener('input', () => { S[key] = box.value; n(); changed(); const b = $('nextBtn'); if (b && b.dataset.skip) b.textContent = nextLabel(key); });
     n();
     return [box, cnt];
+  }
+  /* 마지막 질문까지 아무것도 안 적었으면 «건너뛰기» 대신 첫 질문으로 보낸다 — 다 건너뛴 뒤 완성 단추에서 막히지 않게 */
+  const stuck = key => key === 'next' && C.isEmpty(S);
+  const nextLabel = key => stuck(key) ? '앞 질문으로 가기' : C.clean(S[key]) ? '다음' : '건너뛰기';
+  function onNext(key) {
+    if (!stuck(key)) return next();
+    go(W.length ? 'pick' : 'scene'); toast('책에 실을 글이 한 줄은 있어야 해요.');
   }
   function ask(key, h, help) {
     return el('section', { class: 'sheet ask enter' }, el('h2', {}, h), el('p', { class: 'help', id: 'askHelp' }, help),
       el('div', { class: 'leaf' }, el('label', { for: 'f', class: 'form label' }, '내 답'), field(key, 'f')),
-      el('div', { class: 'acts' }, el('button', { class: 'btn', id: 'nextBtn', 'data-skip': '1', type: 'button', onclick: next }, C.clean(S[key]) ? '다음' : '건너뛰기')));
+      stuck(key) && el('p', { class: 'help' }, '책에 실을 글이 아직 없어요. 여기에 한 줄을 적거나 앞 질문으로 가요.'),
+      el('div', { class: 'acts' }, el('button', { class: 'btn', id: 'nextBtn', 'data-skip': '1', type: 'button', onclick: () => onNext(key) }, nextLabel(key))));
   }
 
   const VIEWS = {
@@ -276,7 +291,7 @@
         el('p', { class: 'help' }, '처음 쓴 글과 요즘 쓴 글이에요. 다른 글로 바꿔도 돼요.'),
         el('div', { class: 'pair' }, side(0, '먼저 쓴 글'), side(1, '나중에 쓴 글')),
         el('div', { class: 'leaf' }, el('label', { class: 'q', for: 'f' }, '나란히 보니 무엇이 보이나요?'), field('seen', 'f')),
-        el('div', { class: 'acts' }, el('button', { class: 'btn', id: 'nextBtn', 'data-skip': '1', type: 'button', onclick: next }, C.clean(S.seen) ? '다음' : '건너뛰기'))));
+        el('div', { class: 'acts' }, el('button', { class: 'btn', id: 'nextBtn', 'data-skip': '1', type: 'button', onclick: next }, nextLabel('seen')))));
     },
     scene: () => ask('scene', '이번 학기 역사 수업에서 가장 오래 남은 장면은 무엇인가요?', '사건이어도, 인물이어도, 교실에서 있었던 일이어도 좋아요. 한 줄이면 충분해요.'),
     changed: () => ask('changed', '배우고 나서 생각이 바뀐 사건이나 인물이 있나요?', '무엇 때문에 바뀌었는지도 같이 적어 보세요. 떠오르지 않으면 건너뛰어도 돼요.'),
@@ -291,7 +306,6 @@
         el('div', { class: 'acts' }, el('button', { class: 'btn', type: 'button', onclick: make }, '내 책 완성하기')));
     },
     book() {
-      if (C.isEmpty(S)) return VIEWS.title();
       const d = C.cardData(S, name), no = ++drawNo;
       const holder = el('div', { class: 'card-wait', id: 'card', role: 'status' }, '책 한 장을 그리고 있어요…');
       const saveBtn = el('button', { class: 'btn', type: 'button', disabled: true, onclick: saveImage }, '그림으로 저장');

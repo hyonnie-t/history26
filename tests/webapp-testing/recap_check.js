@@ -91,8 +91,8 @@ const W = { phone: [360, 740], tablet: [768, 1024], tabletL: [1180, 820], pc: [1
     if (n) { await p.waitForSelector('.sent, #list button'); await pickOne(p, 0); await btn(p, '다 골랐어요').click(); }
     await p.waitForSelector('#f'); await shot(p, k + '편_' + w + '_묻기');
     if (!n) { // 전부 건너뛰면 막고 한 줄을 부탁한다
-      for (let i = 0; i < 3; i++) await btn(p, '건너뛰기').click();
-      await btn(p, '내 책 완성하기').click(); ok(await p.locator('h2').innerText().then(t => /오래 남은 장면/.test(t)) && !be.posts.length, '0편 ' + w + ': 다 비우면 빈 책을 저장하지 않고 첫 질문으로');
+      for (let i = 0; i < 2; i++) await btn(p, '건너뛰기').click();
+      await btn(p, '앞 질문으로 가기').click(); ok(await p.locator('h2').innerText().then(t => /오래 남은 장면/.test(t)) && !be.posts.length, '0편 ' + w + ': 다 비우면 마지막 질문에서 첫 질문으로 안내');
     }
     await p.fill('#f', '참호에서 크리스마스에 같이 노래를 불렀다는 이야기'); await btn(p, '다음').click(); await btn(p, '건너뛰기').click(); await btn(p, '건너뛰기').click();
     await btn(p, '내 책 완성하기').click(); await cardReady(p); await p.waitForSelector('.state.ok'); await p.waitForTimeout(350); await shot(p, k + '편_' + w + '_내책'); await flat(p, k + '편 ' + w);
@@ -118,6 +118,15 @@ const W = { phone: [360, 740], tablet: [768, 1024], tabletL: [1180, 820], pc: [1
   { // 저장은 됐는데 답이 깨진 경우, 잠긴 활동
     const { p, be, ctx } = await open('phone', []); be.mode = 'savedButHtml'; await toBook(p); await btn(p, '내 책 완성하기').click(); await p.waitForSelector('.state.ok', { timeout: 20000 }); ok(be.posts.length === 2 && be.acts.length === 1, '답이 깨져도 두 번 저장되지 않는다'); await ctx.close();
     const l = await open('phone', []); l.be.mode = 'locked'; await toBook(l.p); await btn(l.p, '내 책 완성하기').click(); await l.p.waitForSelector('.state.bad'); ok(/열려 있지 않은/.test(await l.p.locator('#state').innerText()) && l.be.posts.length === 1, '서버가 거절하면 그 문구를 보이고 되풀이하지 않는다'); await l.ctx.close();
+  }
+  { // 저장하는 사이 고쳐서 다시 완성, 두 탭, 빈 책 주소
+    const { p, be, ctx } = await open('phone', []); be.mode = 'slow'; await toBook(p); await btn(p, '내 책 완성하기').click(); await p.goBack(); await p.fill('#f', '고친 제목'); await btn(p, '내 책 완성하기').click();
+    await p.waitForFunction(() => document.querySelector('.state.ok')); await p.waitForTimeout(300); ok(be.posts.length === 2 && /고친 제목/.test(be.posts[1].reflection) && await p.locator('.state.ok').count() === 1, '저장하는 사이 고쳐서 완성하면 고친 것도 저장');
+    be.mode = 'ok'; const t = await open('phone', null, { ctx, be }); await btn(t.p, '이어서 하기').click(); await t.p.waitForSelector('#f');
+    await btn(p, '고쳐서 다시 만들기').click(); await p.fill('#f', '가 탭에서 고친 장면');
+    await t.p.evaluate(() => history.pushState({ step: 'title' }, '')); await t.p.goBack(); await t.p.goForward(); await t.p.fill('#f', '나 탭 제목'); await p.fill('#f', '가 탭에서 고친 장면!'); await btn(t.p, '내 책 완성하기').click(); await t.p.waitForSelector('.state.ok');
+    ok(/가 탭에서 고친 장면/.test(await t.p.evaluate(() => JSON.stringify(localStorage))), '두 탭: 안 저장한 글이 남아 있다');
+    await ctx.close();
   }
   { // 두 번 누르기
     const { p, be, ctx } = await open('phone', []); be.mode = 'slow'; await toBook(p);

@@ -889,7 +889,7 @@ function renderActivityBlock(l, act, idx, opts){
   const isModule = act.type === 'module';
   const pendingNew = isModule && done && recAnalyzed && latest && !latestAnalyzed
     && String(latest.timestamp) !== String(rec.timestamp);
-  const pendingFirst = isModule && done && !recAnalyzed;
+  const pendingFirst = isModule && done && !recAnalyzed && act.id !== '역사책_연말정산'; // v209 — 연말정산은 AI가 보지 않는다(백엔드 aiSkipGame_). 오지 않을 코멘트를 예고하지 않는다
 
   let achieveHtml = '';
   if(done && recAnalyzed){

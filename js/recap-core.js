@@ -19,7 +19,7 @@
   const MIN_WRITINGS = 3;               // 이보다 적으면 «고르기» 대신 «기억나는 장면»을 같이 쓴다
   const LIMITS = { title: 24, scene: 160, changed: 160, seen: 160, next: 120 };
   const FIELDS = Object.keys(LIMITS);
-  const PICK_MIN = 10, PICK_MAX = 160;  // 고를 수 있는 문장 길이(글자)
+  const PICK_MIN = 10, PICK_LINE_MIN = 5, PICK_MAX = 160;  // 고를 수 있는 문장 길이(글자)
 
   /* 학생이 쓴 글이 아니거나(게임 결과·고르기만), 남의 말이 섞인 활동. 새 활동은 자동으로 들어온다 */
   const SKIP_IDS = new Set([RECAP_ID,
@@ -35,6 +35,14 @@
   const DROP_LABELS = new Set(['역할', '인물', '일기 장면', '입장', '기준', '판단', '대상', '근거', '선택한 근거', '고른 톱니바퀴', '내 유형', '복습', '순위',
     '정보 뒤', '자료 1', '자료 2', '내 최종 지수', '비교 대상', '1차 투표', '배심원 판결', '0단계 선택', '137쪽 탐구활동', '내가 고른 선택', '가장 고민한 장면',
     '역사 카드', '대화 전 질문', '짝과 비교', '찾아본 낱말', '실제 역사']);
+  /* 줄 가운데에 붙어 나올 때도 새 줄로 나누는 머리말(뒤는 학생 글) */
+  const MID_LABELS = new Set(['이유', '최종 이유', '최종 입장', '반론 인지', '비교', '해결', '일기', '평가', '확장 질문', '내 판단', '비교 서술', '참전 이유', '얻고 싶은 것', '걱정되는 것']);
+  /* «[근거] 고른 자료 / 내가 쓴 까닭»처럼 첫 « / » 앞만 고른 값이고 뒤는 학생 글인 것(나폴레옹·제국주의 활동) */
+  const TAIL_LINE = /^\s*\[(?:근거|자료 2|평가|정보 뒤)\] .*? \/ /;
+  /* 앱이 채워 준 문장 틀. 뒤에 이어 쓴 글만 학생 글이다 */
+  const FRAMES = /^최씨정권의 강화도 천도, 나는 \([^)\n]{1,20}\)에 가깝다고 본다\.\s*/;
+  /* 단추로 고른 보기 문장(나폴레옹 활동) */
+  const CHOICES = new Set(['지금 자료로는 한쪽으로 정하기 어렵다', '그 상황에서는 받아들일 만한 선택이었다', '받아들이기 어려운 선택이었다']);
   /* 줄 앞 «이름:» 가운데 뒤가 교과서·카드에서 고른 값인 것 */
   const DROP_HEADS = new Set(['근거', '오늘 고른 사실', '성향 테스트']);
   /* 대괄호 없이 한 줄로 붙는 양식 제목 */
@@ -61,9 +69,9 @@
     if (rest) out.push(rest);
     return out;
   }
-  /* 한 줄 → 문장들. 10자 미만은 앞 문장에 붙인다(docs/pieces/highlight-pick.md) */
+  /* 한 줄 → 문장들. 10자 미만은 앞 문장에 붙인다(docs/pieces/highlight-pick.md). «3.1 운동», «3.5배»의 점은 문장 끝이 아니다 */
   function sentences(line) {
-    const raw = String(line).match(/[^.!?…。]+(?:[.!?…。]+["'”’)\]」』]*\s*|$)|[.!?…。]+\s*/g) || [];
+    const raw = String(line).match(/(?:\d\.(?=\d)|[^.!?…。])+(?:[.!?…。]+["'”’)\]」』]*\s*|$)|[.!?…。]+\s*/g) || [];
     const out = [];
     raw.forEach(p => {
       if (out.length && (len(p.trim()) < PICK_MIN || len(out[out.length - 1].trim()) < PICK_MIN || /\d\.\s*$/.test(out[out.length - 1]))) out[out.length - 1] += p;
@@ -76,32 +84,38 @@
   function parse(text) {
     const src = String(text || '').replace(/\r/g, '')
       .replace(/\s+\/\s+(?=\[[^\]\n]{1,40}\])/g, '\n')       // «[대상] … / [근거] …»를 줄로
-      .replace(/([^\n])[ \t]+(?=\[[^\]\n]{1,40}\][ \t])/g, '$1\n');
+      .replace(/([^\n])[ \t]+(?=\[([^\]\n]{1,40})\][ \t])/g, (all, c, name) => DROP_LABELS.has(name.trim()) || MID_LABELS.has(name.trim()) ? c + '\n' : all); // 아는 머리말만. «책 [삼국사기] 를»은 글 그대로
     const lines = [];
-    let dropSection = false;
-    src.split('\n').forEach(rawLine => {
+    let dropSection = false, before = '';
+    src.split('\n').reduce((a, l) => a.concat(TAIL_LINE.test(l) ? l.split(' / ') : l), []).forEach(rawLine => {
       let line = rawLine.trim();
       if (!line) return;
       let label = '', drop = dropSection;
-      const m = line.match(/^\[([^\]]{1,80})\]\s*(.*)$/);
+      const m = line.match(/^\[([^\]]{1,80})\](?:\s+(.*))?$/);
       if (m) {
-        label = m[1].trim(); line = m[2];
-        const d = DROP_LABELS.has(label);
+        label = m[1].trim(); line = m[2] || '';
+        const d = DROP_LABELS.has(label) && !(label === '근거' && before === '배심원 판결'); // 배심원이 쓴 판결 까닭은 학생 글
+        before = label;
         dropSection = d && !line; drop = d;
         if (!line) { lines.push({ label, parts: [] }); return; }
       }
       const parts = [];
-      const num = line.match(/^(?:[①-⑳]|\d{1,2}[.)]|[-•·▶■✓☑])\s*/);
+      const num = line.match(/^(?:[①-⑳]|\d{1,2}\)|\d{1,2}\.(?=\s+\D)|[-•·▶■✓☑])\s*/); // «1. »만 번호. «3.1 운동», «4. 19 혁명»은 글
       if (num) { parts.push({ t: num[0], pick: false }); line = line.slice(num[0].length); }
+      const frame = line.match(FRAMES) || (dropSection && num && line.match(/^\([^)]{1,60}\)\s+(?=\S)/)); // «- (고른 근거) 내가 쓴 까닭»
+      if (frame) { parts.push({ t: frame[0], pick: false }); line = line.slice(frame[0].length); drop = false; }
       if (FORM_LINES.has(line.trim()) || /^Q\.\s/.test(line)) { parts.push({ t: line, pick: false }); lines.push({ label, parts }); return; }
-      const h = line.match(/^([^:：.!?"“]{1,16}|[^:：]{1,30}★\s?\d)\s*[:：]\s*/);
+      const h = line.match(/^([^:：.!?"“]{1,16}|[^:：]{1,30}★\s?\d)\s*[:：](?!\d)\s*/); // «3:30»은 머리말이 아니다
       if (h) {
         parts.push({ t: h[0], pick: false }); line = line.slice(h[0].length);
         if (DROP_HEADS.has(h[1].trim())) drop = true;
       }
       if (line) {
-        if (drop || /★\s?\d\s*$/.test(line)) parts.push({ t: line, pick: false });
-        else sentences(line).forEach(s => parts.push({ t: s, pick: len(s.trim()) >= PICK_MIN && /[가-힣]/.test(s) }));
+        if (drop || CHOICES.has(line.trim()) || /★\s?\d\s*$/.test(line)) parts.push({ t: line, pick: false });
+        else { // 한 줄이 통째로 짧은 글(«재미있었다.»)이면 5자부터 고를 수 있다
+          const ss = sentences(line), min = ss.length === 1 ? PICK_LINE_MIN : PICK_MIN;
+          ss.forEach(s => parts.push({ t: s, pick: len(s.trim()) >= min && /[가-힣]/.test(s) }));
+        }
       }
       lines.push({ label, parts });
     });
