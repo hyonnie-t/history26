@@ -16,7 +16,7 @@
 
   const RECAP_ID = '역사책_연말정산';   // 커리큘럼 활동 id = 시트 게임명. 백엔드 RECAP_GAME과 같아야 한다
   const MAX_PICKS = 3;
-  const MIN_WRITINGS = 3;               // 이보다 적으면 «고르기» 대신 «기억나는 장면»을 같이 쓴다
+  const MIN_WRITINGS = 3;               // 이보다 적으면 글 수를 말하지 않고, 나란히 보기 대신 «오래 남은 장면»·«생각이 바뀐 것»을 권한다
   const LIMITS = { title: 24, scene: 160, changed: 160, seen: 160, next: 120 };
   const FIELDS = Object.keys(LIMITS);
   const PICK_MIN = 10, PICK_LINE_MIN = 5, PICK_MAX = 160;  // 고를 수 있는 문장 길이(글자)
@@ -157,10 +157,78 @@
   /* 한국 시간 기준 몇 월 글인지(기기 시간대가 달라도 같게) */
   function month(at) { return at ? new Date(at + 9 * 3600000).getUTCMonth() + 1 : 0; }
 
-  /* 화면 순서. 글이 3편보다 적으면 «고르기» 앞에 «기억나는 장면», «나란히 보기» 대신 «생각이 바뀐 것» */
+  /* 열 수 있는 화면. 큰길은 표지 → 자동 recap(reel) → 내 책 한 장(book)이고, 나머지는 책에서 «내 손으로 더하기»로 들렀다 돌아온다.
+   * 글이 하나도 없으면 recap 대신 «오래 남은 장면» 한 가지만 묻고 같은 책에 닿는다 */
   function steps(n) {
-    if (n >= MIN_WRITINGS) return ['cover', 'pick', 'pair', 'next', 'title', 'book'];
-    return (n > 0 ? ['cover', 'pick'] : ['cover']).concat(['scene', 'changed', 'next', 'title', 'book']);
+    if (n >= MIN_WRITINGS) return ['cover', 'reel', 'book', 'pick', 'title', 'pair', 'next'];
+    return (n > 0 ? ['cover', 'reel', 'book', 'pick'] : ['cover', 'scene', 'book']).concat(n > 0 ? ['scene'] : [], ['title', 'changed', 'next']);
+  }
+
+  /* ── 자동 recap ── 전부 세기·길이·순서로만 뽑는다. 잘 쓴 글을 가리거나 평하지 않는다(AI 안 씀) */
+  const textLen = w => pickable(w.lines).reduce((a, t) => a + len(t), 0);
+  /* 글에서 한 문장. 너무 짧거나 길지 않고 끝맺은 문장, 그중 자기 생각을 말한 문장을 먼저. used에 든 문장은 피한다 */
+  function oneSentence(w, used) {
+    let best = null, top = -1e9;
+    pickable(w.lines).forEach((t, i) => {
+      if (used && used.has(t)) return;
+      const n = len(t);
+      const s = -Math.abs(n - 45) / 6 - (n < 15 || n > 110 ? 12 : 0) + (/[.!?…。"”]$/.test(t) ? 4 : 0) +
+        (/(나는|내가|나도|나라면|생각|느꼈|느껴|알았|알게|싶다|싶었|것 같|궁금|놀라|새로웠)/.test(t) ? 5 : 0) - (/^(그래서|그런데|그리고|하지만|그러나|또|또한|왜냐하면)/.test(t) ? 3 : 0) - i * .01;
+      if (s > top) { top = s; best = t; }
+    });
+    return best;
+  }
+
+  /* 자주 쓴 낱말. 형태소 분석 없이 «조사를 뗀 말이 서로 다른 꼴로 두 번 넘게 나온 것»만 낱말로 본다 */
+  const JOSA = ['이라고만', '에게서는', '으로부터', '이라는', '이라고', '에서는', '에서도', '에게는', '에게도', '으로는', '으로도', '이었다', '이지만', '까지', '부터', '에서', '에게', '으로', '이나', '이란', '라는', '라고', '보다', '처럼', '이다', '들의', '들은', '들이', '들을', '들도', '들에게', '은', '는', '이', '가', '을', '를', '의', '에', '로', '와', '과', '도', '만', '들'].sort((a, b) => b.length - a.length);
+  const NOT_WORDS = new Set(('그들 저희 너희 반면 보고 생각 때문 이유 우리 자신 그때 정도 경우 이것 그것 저것 부분 하나 모두 다른 이런 그런 어떤 많은 가장 정말 다시 결국 당시 이후 이전 자기 서로 사실 내용 문제 방법 결과 이번 지금 오늘 하지 그렇 이렇 어떻 있다 없다 하나하나 ' +
+    '대한 대해 통해 위해 의해 따라 만약 만일 아마 조금 매우 너무 아주 더욱 특히 또한 그래 그리 하지만 그러나 그런데 그래서 그리고 왜냐하면 무엇 누구 어디 언제 얼마 여러 모든 각각 나라면 저는 나는 내가 나도 자료 근거 입장 선택 판단 학생 수업 활동 활용 필요 중요 가능 ' +
+    '느낌 마음 모습 의미 점수 시간 동안 처음 마지막 이야기 장면 우선 먼저 비록 물론 오히려 차라리 바로 계속 함께 같이 스스로 조차 마저 아니 사이 이상 이하 정말로 실제 실제로 대부분 일부 전체 관련').split(' '));
+  function words(list, max) {
+    const seen = {};
+    list.forEach(w => pickable(w.lines).forEach(t => (t.match(/[가-힣]+/g) || []).forEach(tok => {
+      const j = JOSA.find(x => tok.length - x.length >= 2 && tok.endsWith(x));
+      const stem = j ? tok.slice(0, -j.length) : tok;
+      if (stem.length < 2 || stem.length > 6 || /^(것|거|수|때|이런|그런)/.test(stem) || NOT_WORDS.has(stem) || NOT_WORDS.has(tok)) return;
+      if (/(하|되|있|없|같|않|지|했|됐|였|았|었|겠|려|던|면|서|고|며|게|던|니|다|요|까|한|된|할|될|인|운|은|는|을|를|음|기)$/.test(stem) && !KEEP.has(stem)) return;
+      const o = seen[stem] = seen[stem] || { t: stem, n: 0, forms: new Set(), in: new Set() };
+      o.n++; o.forms.add(j || ''); o.in.add(w.id);
+    })));
+    const need = list.length >= MIN_WRITINGS ? 2 : 1;
+    return Object.keys(seen).map(k => seen[k]).filter(o => o.n >= 3 && o.forms.size >= 2 && o.in.size >= need)
+      .sort((a, b) => b.n - a.n || b.in.size - a.in.size || (a.t < b.t ? -1 : 1)).slice(0, max || 5).map(o => ({ t: o.t, n: o.n }));
+  }
+  /* 용언 끝과 모양이 같아 걸러지지만 역사 글에 자주 나오는 이름씨 */
+  const KEEP = new Set(['고려', '신하', '토지', '정치', '군인', '시민', '농민', '상인', '노인', '여인', '조선인', '한국인', '일본인', '유럽인', '거란인', '흑인', '백인', '원주인', '주인', '전하', '무기', '위기', '용기', '일기', '경기', '포기', '분위기', '시기', '인기', '계기', '사건', '조약돌', '문서', '독립선언서', '선언서', '질서', '순서', '국가', '의지', '편지', '식민지', '영지', '유지', '기지', '지지', '폐지', '저지', '금지', '지하', '사고', '광고', '경고', '최고', '창고', '권한', '제한', '북한', '남한', '대한', '원한', '무한', '확인', '원인', '개인', '본인', '부인', '군은', '노예무역', '가면', '장면', '측면', '화면', '성서', '종교', '도서', '죽음', '믿음', '얼음', '웃음', '젊음', '처음', '마음', '마을', '가을', '노을', '대운', '행운', '서운']);
+
+  /* 넘겨 볼 장들. 글이 3편보다 적으면 글 수·글자 수를 말하지 않는다 */
+  function reel(list) {
+    if (!list.length) return [];
+    const used = new Set(), say = w => { const t = oneSentence(w, used); if (t) used.add(t); return t; }, ws = words(list, 5), out = [];
+    const wordPage = ws.length >= 3 ? [{ k: 'words', words: ws }] : [];
+    if (list.length < MIN_WRITINGS) return list.map(w => ({ k: 'one', w, t: say(w) })).concat(wordPage);
+    const first = list[0], last = list[list.length - 1], sizes = list.map(textLen), long = list[sizes.indexOf(Math.max.apply(null, sizes))];
+    const firstT = say(first), lastT = say(last);
+    const chars = sizes.reduce((a, b) => a + b, 0), top = Math.max.apply(null, sizes);
+    if (chars >= 100) out.push({ k: 'count', n: list.length, chars }); // 짧은 글만 있으면 글자 수를 크게 내걸지 않는다
+    out.push({ k: 'first', w: first, t: firstT });
+    const by = {}; list.forEach(w => { const m = month(w.at); (by[m] = by[m] || []).push(w.title); });
+    const ms = Object.keys(by).sort((a, b) => by[b].length - by[a].length);
+    if (ms.length > 1 && by[ms[0]].length > by[ms[1]].length) out.push({ k: 'month', m: Number(ms[0]), n: by[ms[0]].length, titles: by[ms[0]] });
+    const longT = top >= 50 ? say(long) : null; // 실을 문장이 남아 있을 때만 한 장
+    if (longT) out.push({ k: 'long', w: long, t: longT, chars: top });
+    return out.concat(wordPage, [{ k: 'now', w: last, t: lastT, before: month(first.at) === month(last.at) ? null : { w: first, t: firstT } }]); // 같은 달이면 «처음과 요즘»으로 견주지 않는다
+  }
+  /* 책에 저절로 실릴 문장: 처음 글·가장 길게 쓴 글·요즘 글에서 하나씩(겹치면 다른 글에서), 쓴 순서대로 */
+  function autoPicks(list) {
+    const bySize = list.slice().sort((a, b) => textLen(b) - textLen(a)), want = Math.min(MAX_PICKS, list.length >= MIN_WRITINGS ? MAX_PICKS : 2), used = new Set(), got = [];
+    const order = list.length ? [list[0], list[list.length - 1]].concat(bySize) : [];
+    for (const lap of [0, 1]) order.forEach(w => {
+      if (got.length >= want || (!lap && got.some(g => g.w === w))) return;
+      const t = oneSentence(w, used); if (!t) return;
+      used.add(t); got.push({ w, t });
+    });
+    return got.sort((a, b) => a.w.at - b.w.at).reduce((s, g) => ({ picks: togglePick(s, g.w, g.t).picks }), { picks: [] }).picks.map(p => Object.assign(p, { auto: 1 })); // auto = 학생이 고른 것이 아님
   }
 
   /* ── 고른 것·쓴 것 ── */
@@ -169,7 +237,9 @@
     FIELDS.forEach(k => { s[k] = cut(o && typeof o[k] === 'string' ? o[k] : '', LIMITS[k]); });
     ((o && Array.isArray(o.picks)) ? o.picks : []).forEach(p => {
       if (!p || typeof p.t !== 'string' || !clean(p.t) || s.picks.length >= MAX_PICKS) return;
-      s.picks.push({ a: String(p.a || ''), n: clean(p.n), m: Number(p.m) || 0, t: cut(clean(p.t), PICK_MAX) });
+      const o = { a: String(p.a || ''), n: clean(p.n), m: Number(p.m) || 0, t: cut(clean(p.t), PICK_MAX) };
+      if (p.auto) o.auto = 1;
+      s.picks.push(o);
     });
     return s;
   }
@@ -185,13 +255,14 @@
   const stateKey = s => JSON.stringify(normState(s));
 
   /* 내 책 한 장에 실을 것. 인용(본문)은 고른 문장 → 기억나는 장면 → 생각이 바뀐 것, 아래 두 칸은 나란히 보니·궁금한 것 */
-  function cardData(s, who) {
+  function cardData(s, who, ws) {
     const quotes = s.picks.map(p => ({ t: p.t, src: p.n + (p.m ? ' · ' + p.m + '월' : '') }));
     if (clean(s.scene)) quotes.push({ t: clean(s.scene), src: '가장 오래 남은 장면' });
     if (clean(s.changed)) quotes.push({ t: clean(s.changed), src: '생각이 바뀐 사건이나 인물' });
     const notes = [];
     if (clean(s.seen)) notes.push({ k: '두 글을 나란히 보니', t: clean(s.seen) });
     if (clean(s.next)) notes.push({ k: '아직 궁금한 것', t: clean(s.next) });
+    if (ws && ws.length >= 3) notes.push({ k: '내 글에 자주 나온 낱말', t: ws.map(w => w.t).join(', ') });
     return { title: clean(s.title) || '나의 역사책', quotes, notes, name: clean(who) };
   }
 
@@ -199,10 +270,10 @@
   function payload(s0, sid, name) {
     const s = normState(s0), out = [];
     if (clean(s.title)) out.push('[내 역사책 제목] ' + clean(s.title));
-    s.picks.forEach((p, i) => out.push('[고른 문장 ' + (i + 1) + '] ' + p.t + ' — ' + p.n));
+    s.picks.forEach((p, i) => out.push((p.auto ? '[저절로 실린 문장 ' : '[고른 문장 ') + (i + 1) + '] ' + p.t + ' — ' + p.n));
     [['scene', '가장 오래 남은 장면'], ['changed', '생각이 바뀐 사건이나 인물'], ['seen', '나란히 보니'], ['next', '아직 궁금한 것']]
       .forEach(x => { if (clean(s[x[0]])) out.push('[' + x[1] + '] ' + clean(s[x[0]])); });
-    return { studentId: sid, studentName: name, gameName: RECAP_ID, choiceSummary: '고른 문장 ' + s.picks.length + '개',
+    return { studentId: sid, studentName: name, gameName: RECAP_ID, choiceSummary: '직접 고른 문장 ' + s.picks.filter(p => !p.auto).length + '개, 저절로 실린 문장 ' + s.picks.filter(p => p.auto).length + '개',
       reflection: out.join('\n'), choicesJson: JSON.stringify({ recap: s }) };
   }
   /* 서버에 남은 마지막 연말정산. 백엔드가 이 활동 행에만 recap(문자열)을 실어 준다 */
@@ -227,6 +298,6 @@
     return { state: normState({}), from: 'new' };
   }
 
-  return { RECAP_ID, MAX_PICKS, MIN_WRITINGS, LIMITS, PICK_MAX, isSkipped, parse, pickable, niceTitle, titleMap, writings, month, steps,
+  return { RECAP_ID, MAX_PICKS, MIN_WRITINGS, LIMITS, PICK_MAX, isSkipped, parse, pickable, niceTitle, titleMap, writings, month, steps, oneSentence, words, reel, autoPicks,
     normState, samePick, togglePick, isEmpty, stateKey, cardData, payload, serverSaved, choose, clean, len };
 });

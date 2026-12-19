@@ -64,10 +64,44 @@ test('글 목록: 같은 활동은 마지막 글, 뺄 활동·자가체크·빈 
   assert.deepEqual(C.pickable(w[1].lines), ['지금은 무역도 중요했다고 생각한다.']);
 });
 test('달은 한국 시간으로', () => assert.equal(C.month(Date.parse('2026-08-31T16:00:00Z')), 9));
-test('글 수에 따라 순서가 바뀌고 끝은 늘 내 책', () => {
-  assert.deepEqual(C.steps(0), ['cover', 'scene', 'changed', 'next', 'title', 'book']);
-  assert.deepEqual(C.steps(2), ['cover', 'pick', 'scene', 'changed', 'next', 'title', 'book']);
-  assert.deepEqual(C.steps(9), ['cover', 'pick', 'pair', 'next', 'title', 'book']);
+test('글 수에 따라 열 수 있는 화면', () => {
+  assert.deepEqual(C.steps(0).slice(0, 3), ['cover', 'scene', 'book']);
+  assert.deepEqual(C.steps(2).slice(0, 3), ['cover', 'reel', 'book']);
+  assert.ok(C.steps(9).includes('pair') && !C.steps(2).includes('pair') && !C.steps(0).includes('pick'));
+});
+const W = C.writings([
+  act('가', '처음에는 종교 때문에 일어난 전쟁이라고만 생각했다. 농민은 힘들었다.', '2026-08-27T01:00:00Z'),
+  act('나', '농민이 낸 세금이 무거웠다. 나는 농민의 편지를 읽고 생각이 바뀌었다. 세금을 낸 사람에게 힘이 없었다. 혁명은 거기서 시작되었다.', '2026-10-02T01:00:00Z'),
+  act('다', '혁명이 끝나도 세금은 남았다.', '2026-10-20T01:00:00Z'),
+  act('라', '[역할] 농민\n다음에는 혁명보다 사람을 먼저 떠올리고 싶다.', '2026-12-03T01:00:00Z')]);
+test('자동 recap: 세기·순서·길이로만 뽑고 문장이 겹치지 않는다', () => {
+  const R = C.reel(W);
+  assert.deepEqual(R.map(x => x.k), ['count', 'first', 'month', 'long', 'words', 'now']);
+  assert.equal(R[0].n, 4); assert.equal(R[2].m, 10); assert.equal(R[3].w.id, '나');
+  const ts = R.filter(x => x.t).map(x => x.t); assert.equal(new Set(ts).size, ts.length);
+  assert.deepEqual(R[4].words.map(x => x.t).sort(), ['농민', '세금', '혁명']);
+});
+test('글이 적으면 글 수를 말하지 않고, 없으면 recap도 없다', () => {
+  assert.deepEqual(C.reel(W.slice(0, 2)).map(x => x.k).filter(k => k !== 'words'), ['one', 'one']);
+  assert.deepEqual(C.reel([]), []); assert.deepEqual(C.autoPicks([]), []);
+});
+test('책에 저절로 실릴 문장: 글마다 하나씩, 쓴 순서, 원문 그대로', () => {
+  const p = C.autoPicks(W);
+  assert.deepEqual(p.map(x => x.a), ['가', '나', '라']);
+  p.forEach(x => assert.ok(C.pickable(W.find(w => w.id === x.a).lines).includes(x.t)));
+  assert.equal(C.autoPicks(W.slice(1, 2)).length, 2); // 글이 한 편뿐이면 그 글에서 두 문장
+});
+test('아주 짧은 글만 있으면 숫자를 내걸지 않고, 같은 달이면 처음과 요즘으로 견주지 않는다', () => {
+  const R = C.reel(C.writings(['재미있었다.', '어려웠다 진짜', '좋은 수업.'].map((t, i) => act('글' + i, t, '2026-08-2' + i + 'T01:00:00Z'))));
+  assert.deepEqual(R.map(x => x.k), ['first', 'now']); assert.equal(R[1].before, null);
+});
+test('자주 나온 낱말에 대명사·동사 꼴은 안 나온다', () => {
+  const w = ['기록을 보고 그들이 저희가 반면에 그랬다.', '사진을 보고는 그들의 저희는 반면 그랬다.', '영상을 보고 그들은 저희의 반면에 그랬다.'].map((t, i) => act('글' + i, t, '2026-09-0' + (i + 1) + 'T01:00:00Z'));
+  assert.deepEqual(C.words(C.writings(w), 5), []);
+});
+test('저절로 실린 문장과 직접 고른 문장은 기록에서 구별된다', () => {
+  const s = C.normState({ picks: C.autoPicks(W) }); s.picks = C.togglePick(s, { id: s.picks[0].a }, s.picks[0].t).picks; s.picks = C.togglePick(s, W[2], '혁명이 끝나도 세금은 남았다.').picks;
+  const p = C.payload(s, '', ''); assert.match(p.choiceSummary, /직접 고른 문장 1개, 저절로 실린 문장 2개/); assert.match(p.reflection, /\[고른 문장 3\] 혁명이/);
 });
 test('고르기: 다시 누르면 빠지고 4번째는 안 들어간다', () => {
   const w = { id: 'a', title: '가', at: 0 }; let s = C.normState({});

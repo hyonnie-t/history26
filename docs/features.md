@@ -350,5 +350,6 @@ v151: «② 확정한 모둠»의 «↩️ 확정 취소»(백엔드 `groupCance
 ## 나의 역사책 연말정산 (v209)
 `recap.html` + `recap.css` + `js/recap-core.js`(계산, node로 시험) · `js/recap-card.js`(canvas 그림) · `js/recap-sample.js`(미리보기용 지어낸 글) · `js/recap.js`(화면·저장). 포털 `index.html`과 `style.css`는 싣지 않는다.
 읽기는 `mode=student`(본인 글)와 `mode=curriculum`(제목, 실패해도 열림). 저장은 기본 제출(`gameName` `역사책_연말정산`, G열 = 읽는 글, H열 = `{recap:{…}}`)이고 같은 내용은 같은 `clientId`라 한 행만 남는다. 고친 내용은 새 행으로 쌓이고 마지막 것을 쓴다.
+큰길은 `cover` → `reel`(`C.reel`이 만든 장들, 저절로 넘어감·멈추기·움직임 줄인 기기에서는 안 넘어감) → `book`(비어 있으면 `C.autoPicks`가 세 문장을 싣고 바로 저장). 나머지 화면(`pick`·`title`·`pair`·`scene`·`changed`·`next`)은 책에서 들렀다 돌아온다. 글이 없으면 `reel` 대신 `scene` 한 가지만 묻는다. 자주 나온 낱말(`C.words`)은 형태소 분석 없이 조사만 떼므로, 엉뚱한 말이 보이면 `NOT_WORDS`에 넣는다.
 쓰던 글은 `localStorage` `h26_recap_<학번>`. 저장에 성공하거나 «책 덮기»를 하면 지운다. 서버 기록과 다를 때 무엇을 쓸지는 `choose`.
 새 수업 활동은 자동으로 글 목록에 들어온다. 학생 글이 아닌 활동을 만들면 `SKIP_IDS`에, 새 양식 머리말 뒤가 고른 값이면 `DROP_LABELS`에 넣는다.
