@@ -29,7 +29,7 @@ emit_msg() {
 REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
 cd "$REPO_ROOT" || exit 0
 
-FILES="index.html js/*.js config.js checkin_data.js groups.html picker.html picker-check.html tree.js"
+FILES="index.html js/*.js config.js checkin_data.js groups.html picker.html picker-check.html recap.html tree.js"
 
 CHANGED=$(git status --porcelain -- $FILES 2>/dev/null)
 [ -z "$CHANGED" ] && exit 0

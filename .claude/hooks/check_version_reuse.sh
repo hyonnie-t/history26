@@ -21,7 +21,7 @@ cd "$REPO_ROOT" || exit 0
 
 FILES="index.html js/*.js style.css config.js checkin_data.js"
 
-HTML_FILES="index.html picker.html groups.html picker-check.html"
+HTML_FILES="index.html picker.html groups.html picker-check.html recap.html"
 
 CHANGED=$(git status --porcelain -- $FILES $HTML_FILES 2>/dev/null)
 [ -z "$CHANGED" ] && exit 0

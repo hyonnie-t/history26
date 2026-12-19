@@ -439,6 +439,7 @@ function resetPortalState_(){
 }
 function exitToLogin(){
   if(typeof readingResetPortal_ === 'function') readingResetPortal_(true); // v189 — 진짜 로그아웃: 이 기기의 쓰던 독서 글도 지움(SESSION을 비우기 전에)
+  if(SESSION) store.del('h26_recap_' + SESSION.studentId); // v209 — 연말정산(recap.html)에서 쓰다 만 글도 이 기기에서 지움
   resetPortalState_(); // v160
   store.del('portal_session');
   store.del('portal_handoff'); // v81
