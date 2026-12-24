@@ -2698,7 +2698,7 @@ body.perf-modal-open{overflow:hidden;}
 #dashView .gr-head-btn:disabled{cursor:default;}
 #dashView .gr-people{display:flex; flex-direction:column; gap:4px; padding:var(--space-xs);}
 #dashView .gr-person{min-height:var(--tap-min); padding:0 var(--space-sm); text-align:left; border:1px solid var(--line); border-left:4px solid var(--indigo); border-radius:var(--radius-xs); background:var(--card); color:var(--ink); font-family:inherit; font-size:var(--fs-base); cursor:pointer; transition:background-color .15s, color .15s;}
-#dashView .gr-person.f{border-left-color:var(--seal);}
+#dashView .gr-person.f{border-left-color:var(--ochre);} /* v210 — 경고색(--seal)이면 문제 있는 학생처럼 보인다 */
 #dashView .gr-person b{display:inline-block; min-width:1.7em;}
 #dashView .gr-person.on{background:var(--ink); color:#fff; border-color:var(--ink);}
 #dashView .gr-person:disabled{cursor:default;}
@@ -2781,7 +2781,7 @@ body.perf-modal-open{overflow:hidden;}
 }
 
 /* v181 — 반별 제출 시간 카드(js/12-timed.js) */
-#dashView .timed-card{margin-bottom:var(--space-4); border-left:4px solid var(--seal);}
+#dashView .timed-card{margin-bottom:var(--space-4);} /* v210 — 설정 칸이라 경고색 띠 줄을 뺌(통일 레이어에 져서 화면엔 원래 안 보였다) */
 .timed-tools{display:flex; align-items:center; gap:var(--space-2); flex-wrap:wrap;}
 .timed-tools select{min-height:32px;}
 .timed-act + .timed-act{margin-top:var(--space-4);}
