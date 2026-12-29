@@ -10,7 +10,7 @@
   const auth = (!PREVIEW && window.H26Auth && H26Auth.get()) || null;
   const sid = PREVIEW ? '30501' : String(q.get('sid') || (auth && auth.sid) || '').replace(/\s+/g, '');
   const name = PREVIEW ? '홍길동' : String((auth && auth.name) || q.get('name') || '').trim();
-  const WRITER = PREVIEW || (!!auth && auth.sid === sid && G.canWrite(sid));
+  const WRITER = PREVIEW || (!!auth && auth.sid === sid && G.canWrite(sid) && G.season(new Date()));
   const DRAFT = 'h26_guide_' + sid; // 포털 «책 덮기»(js/05 btnLogout)가 이 칸을 지운다
   const FACE = 'images/guide/guide-npc-face.png', NPC = 'images/guide/guide-npc.png';
 
@@ -42,16 +42,20 @@
   function draftRead() {
     try {
       const d = JSON.parse(localStorage.getItem(DRAFT) || 'null');
-      if (!d || !d.data || !Array.isArray(d.picks)) return null;
+      if (!d || !d.data || !Array.isArray(d.picks) || (d.season && season && d.season !== season)) return null; // 작년 초안(학번은 해마다 다시 쓰인다)
       d.picks = d.picks.filter(k => G.by[k]); d.at = Math.min(Math.max(0, d.at | 0), Math.max(0, d.picks.length - 1));
       return d;
     } catch (e) { return null; }
   }
   function draftWrite() {
     if (PREVIEW || !WRITER) return;
-    try { if (D.picks.length || D.nick) localStorage.setItem(DRAFT, JSON.stringify(D)); else localStorage.removeItem(DRAFT); } catch (e) { /* 저장소가 막힌 기기: 화면을 닫기 전까지만 */ }
+    D.season = season;
+    try { if (D.picks.length || D.nick || Object.keys(D.data).some(hasDraft)) localStorage.setItem(DRAFT, JSON.stringify(D)); else localStorage.removeItem(DRAFT); } catch (e) { /* 저장소가 막힌 기기: 화면을 닫기 전까지만 */ }
   }
   const saved = k => mine.find(x => x.slot === k);
+  const hasDraft = k => !!D.data[k] && D.data[k].base === (saved(k) ? saved(k).updatedAt : '') && Object.values(D.data[k].v).some(x => String(x || '').trim());
+  /* 쓰기 화면을 열어도 되는 상태인가 — 처음엔 두 칸, 그 뒤엔 한 칸. 닉네임 칸은 고르기 화면에 있다(이미 낸 글을 고칠 때만 쓰기 화면에) */
+  const ready = () => D.picks.length >= (mine.length ? 1 : 2) && (PREVIEW || (D.picks.length === 1 && !!saved(D.picks[0])) || !G.nickError(D.nick, name));
   /* 이 칸에 쓰던 글. 다른 기기에서 그사이 다시 냈으면(base가 다름) 옛 초안은 버리고 낸 글을 연다 */
   function dataOf(k) {
     const s = saved(k), base = s ? s.updatedAt : '', d = D.data[k];
@@ -85,13 +89,13 @@
     }
     throw last;
   }
-  /* 두 칸을 내면 포털에 활동 완료로 남긴다. 글은 싣지 않는다(승인 전 글이 다른 화면에 나오지 않게). 못 보냈으면 다음에 열 때 다시 */
-  function markDone() {
+  /* 두 칸을 내면 포털에 활동 완료로 남긴다. 글은 싣지 않는다(승인 전 글이 다른 화면에 나오지 않게). 두 칸이 된 그때 한 번만 보내고, 못 보냈으면 이 기기에서 다음에 열 때 다시 */
+  function markDone(now) {
     if (PREVIEW || mine.length < 2) return;
-    const key = 'h26_guide_done_' + sid + '_' + season;
-    try { if (localStorage.getItem(key)) return; } catch (e) { return; }
+    const key = 'h26_guide_todo_' + sid + '_' + season;
+    try { if (now) localStorage.setItem(key, '1'); else if (!localStorage.getItem(key)) return; } catch (e) { if (!now) return; }
     postWithRetry({ studentId: sid, studentName: name, gameName: G.ID, choiceSummary: '공략 2칸을 남겼어요', reflection: '', clientId: 'guide-' + season + '-' + sid })
-      .then(r => { if (r.result === 'success') try { localStorage.setItem(key, '1'); } catch (e) { /* 무시 */ } }).catch(() => {});
+      .then(r => { if (r.result === 'success') try { localStorage.removeItem(key); } catch (e) { /* 무시 */ } }).catch(() => {});
   }
   async function loadMine() {
     if (PREVIEW) { season = '2026'; return route(); }
@@ -120,7 +124,7 @@
     if (h.split('/')[0] === 'book') return bookView(h.split('/')[1]);
     if (WRITER && !busy) {
       if (h === 'pick') return pickView();
-      if (h === 'write') return D.picks.length ? writeView() : pickView();
+      if (h === 'write') return ready() ? writeView() : pickView();
       if (h === 'done' && (mine.length || PREVIEW)) return doneView();
     }
     homeView();
@@ -164,7 +168,7 @@
         el('img', { class: 'npc', src: NPC, alt: '지도를 들고 손을 흔드는 길잡이 영현쌤 도트 그림', width: 220, height: 330 })),
       say(words),
       el('div', { class: 'acts' },
-        WRITER && !n && btn('main', D.picks.length ? '쓰던 공략 이어 쓰기' : '공략 쓰기', () => go(D.picks.length ? 'write' : 'pick')),
+        WRITER && !n && btn('main', D.picks.length ? '쓰던 공략 이어 쓰기' : '공략 쓰기', () => go(ready() ? 'write' : 'pick')),
         WRITER && n > 0 && btn('main', '내 공략 보기', () => go('done')),
         btn(WRITER ? 'line' : 'main', '공략집 펼치기', () => go('book')),
         WRITER && portal())));
@@ -190,7 +194,7 @@
         else if (picks.length < need) picks.push(s.key);
         else return toast('두 칸을 다 골랐어요. 바꾸려면 고른 칸을 한 번 더 눌러 주세요.');
         D.picks = picks.slice(); D.at = 0; draftWrite(); sync();
-      } }, el('span', { class: 'slot-no' }, String(i + 1)), el('span', { class: 'slot-t' }, el('b', {}, s.name), el('span', {}, has ? '이미 썼어요. «내 공략 보기»에서 고칠 수 있어요.' : s.desc)), el('span', { class: 'slot-ck', 'aria-hidden': 'true' }));
+      } }, el('span', { class: 'slot-no' }, String(i + 1)), el('span', { class: 'slot-t' }, el('b', {}, s.name), el('span', {}, has ? '이미 썼어요. «내 공략 보기»에서 고칠 수 있어요.' : hasDraft(s.key) ? '쓰던 글이 있어요.' : s.desc)), el('span', { class: 'slot-ck', 'aria-hidden': 'true' }));
       b.dataset.k = s.key; return b;
     });
     function sync() {
@@ -200,7 +204,7 @@
     sync();
     paint(top('home'), el('section', { class: 'page' },
       el('h2', {}, first ? '공략을 쓸 두 칸을 골라요' : '하나 더 쓸 칸을 골라요'),
-      el('div', { class: 'nick' }, el('label', { for: 'nick' }, '닉네임'), nick, el('p', { class: 'help', id: 'nickHelp' }, '후배에게는 닉네임과 학년만 보여요. 이름이 드러나지 않게 정해 주세요.'), el('p', { class: 'err', id: 'nickErr', role: 'alert' })),
+      el('div', { class: 'nick' }, el('label', { for: 'nick' }, '닉네임'), nick, el('p', { class: 'help', id: 'nickHelp' }, '후배에게는 닉네임과 학년만 보여요. 내 이름, 친구 이름, 학번은 쓰지 말아 주세요.'), el('p', { class: 'err', id: 'nickErr', role: 'alert' })),
       el('div', { class: 'slots' }, cards),
       el('div', { class: 'acts stick' }, next)));
   }
@@ -263,6 +267,7 @@
         el('p', { class: 'err', id: 'sendErr', role: 'alert' }, sendErr),
         el('div', { class: 'acts' }, D.at > 0 && btn('line', '앞 칸으로', () => { D.at--; draftWrite(); writeView(); }), act)),
       el('aside', { class: 'show', 'aria-label': '공략집에 실릴 모습' }, el('p', { class: 'show-t' }, '공략집에는 이렇게 실려요'), show)));
+    if (sendErr) $('sendErr').scrollIntoView({ block: 'center' });
   }
   async function send(b) {
     if (busy) return;
@@ -274,16 +279,17 @@
     // 앞 칸도 다시 본다 — 뒤로 갔다 지웠을 수 있다
     const wrong = picks.findIndex(k => G.by[k].fields.some(f => G.fieldError(k, f, dataOf(k)[f.k], sid, name)));
     if (wrong >= 0) { D.at = wrong; writeView(); return toast('이 칸에 고칠 곳이 있어요.'); }
-    busy = true; b.disabled = true; b.textContent = '내는 중이에요…'; app.querySelectorAll('input,textarea,select,.back').forEach(x => { x.disabled = true; });
+    busy = true; b.disabled = true; b.textContent = '내는 중이에요…'; app.querySelectorAll('input,textarea,select,button').forEach(x => { x.disabled = true; });
     try {
+      const had = mine.length;
       const r = await postWithRetry({ action: 'guideSave', studentId: sid, studentName: name, nick, items: picks.map(k => ({ slot: k, data: dataOf(k) })) });
       if (r.result !== 'success' || !Array.isArray(r.entries)) throw new Error(r.message || '내지 못했어요. 다시 눌러 주세요.');
       mine = r.entries.filter(x => G.by[x.slot]); season = r.season || season; sendErr = '';
-      D = blank(); D.nick = nick; try { localStorage.removeItem(DRAFT); } catch (e) { /* 무시 */ }
-      busy = false; markDone(); go('done');
+      picks.forEach(k => { delete D.data[k]; }); D.picks = []; D.at = 0; D.nick = nick; // 낸 칸만 비운다. 다른 칸에 쓰던 글은 남긴다
+      if (Object.keys(D.data).some(hasDraft)) draftWrite(); else try { localStorage.removeItem(DRAFT); } catch (e) { /* 무시 */ }
+      busy = false; markDone(had < 2); go('done');
     } catch (e) {
-      busy = false; sendErr = e.message + ' 쓴 글은 이 기기에 남아 있어요.'; writeView();
-      const m = $('sendErr'); if (m) m.scrollIntoView({ block: 'center' });
+      busy = false; sendErr = e.message + ' 쓴 글은 이 기기에 남아 있어요.'; go('write');
     }
   }
 
@@ -335,7 +341,7 @@
     else if (book.st === 'bad') body = [say('공략집을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.'), el('div', { class: 'acts' }, btn('main', '다시 불러오기', () => loadBook(book.want)))];
     else if (!list.length) body = say(book.entries.length ? '이 쪽은 아직 비어 있어요. 다른 쪽을 펼쳐 보세요.' : '아직 실린 공략이 없어요. 선배들이 남긴 글을 읽고 있으니 조금만 기다려 주세요.');
     else if (k === 'stage') {
-      const g = {}; list.forEach(x => { const n = String(x.data.name || '').trim(), id = n.replace(/\s+/g, ''); (g[id] = g[id] || { n, a: [] }).a.push(x); });
+      const g = Object.create(null); list.forEach(x => { const n = String(x.data.name || '').trim(), id = n.replace(/\s+/g, ''); (g[id] = g[id] || { n, a: [] }).a.push(x); });
       body = Object.values(g).sort((a, b) => b.a.length - a.a.length || a.n.localeCompare(b.n, 'ko')).map(x => {
         const av = x.a.reduce((t, y) => t + (Number(y.data.stars) || 0), 0) / x.a.length;
         return el('section', { class: 'stage-g' }, el('h3', {}, x.n), el('p', { class: 'help' }, '공략 ' + x.a.length + '개 · 평균 난이도 ' + av.toFixed(1)), el('div', { class: 'list' }, x.a.map(y => card(k, y.data, y.nick, y.grade))));
@@ -362,6 +368,13 @@
   }
 
   window.addEventListener('hashchange', route);
+  // 같은 태블릿을 다음 학생이 쓸 때: «책 덮기» 뒤 뒤로 가기로 돌아오거나 다른 탭에서 로그인이 바뀌면 화면에 남은 앞 학생 글을 버리고 새로 연다
+  window.addEventListener('pageshow', e => { if (e.persisted && !PREVIEW) { app.replaceChildren(); location.reload(); } });
+  window.addEventListener('storage', e => {
+    if (PREVIEW || !auth || (e.key !== 'h26_auth' && e.key !== null)) return;
+    let now = null; try { now = JSON.parse(localStorage.getItem('h26_auth') || 'null'); } catch (x) { /* 깨진 값 */ }
+    if (!now || now.sid !== auth.sid) { app.replaceChildren(); location.reload(); }
+  });
   if (PREVIEW) $('pv').hidden = false;
   if (WRITER) loadMine(); else route();
 })();

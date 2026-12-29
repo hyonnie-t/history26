@@ -18,7 +18,7 @@ function dashGuideClear_(){ // «나가기» — 학생 글을 화면·메모리
   const b = $('gdaBox'); if(b) b.innerHTML = '';
 }
 async function gdaLoad_(season){
-  if(!TOKEN || PREVIEW_MODE) return;
+  if(!TOKEN || PREVIEW_MODE || GDA.busy) return;
   const my = ++GDA.seq, want = season || (GDA.data && GDA.data.season) || '';
   if(!GDA.data) GDA.st = 'loading';
   GDA.err = ''; gdaRender_();
@@ -49,8 +49,8 @@ function gdaList_(noState){
 }
 function gdaSet_(k, v){ GDA.f[k] = v; GDA.pick = {}; GDA.ask = ''; GDA.del = ''; gdaRender_(); }
 function gdaPick_(key, on){ if(on) GDA.pick[key] = 1; else delete GDA.pick[key]; gdaBar_(); }
-function gdaPickAll_(){ // 살펴볼 점이 있는 글은 한꺼번에 고르지 않는다
-  const l = gdaList_().filter(x => x.state !== '승인' && !gdaWarn_(x)), all = l.every(x => GDA.pick[gdaKey_(x)]);
+function gdaPickAll_(){ // 살펴볼 점이 있는 글과 돌려보낸 글은 한꺼번에 고르지 않는다
+  const l = gdaList_().filter(x => x.state === '대기' && !gdaWarn_(x)), all = l.every(x => GDA.pick[gdaKey_(x)]);
   l.forEach(x => { if(all) delete GDA.pick[gdaKey_(x)]; else GDA.pick[gdaKey_(x)] = 1; });
   gdaRender_();
 }
@@ -72,7 +72,7 @@ function gdaApprove_(){
 async function gdaJudge_(items){
   if(GDA.busy || !items.length || PREVIEW_MODE || !TOKEN) return;
   GDA.busy = true; gdaRender_();
-  const my = GDA.seq;
+  const my = ++GDA.seq; // 읽던 옛 목록이 판정 뒤에 덮지 않게
   try{
     const r = await portalPost_({ action: 'guideJudge', token: TOKEN, items: items });
     if(my !== GDA.seq) return;
@@ -131,9 +131,9 @@ function gdaRender_(){
     + '<div class="gda-filter" role="group" aria-label="상태 고르기">' + GDA_STATES.map(s => '<button type="button" class="btn btn-sm ' + (f.state === s[0] ? '' : 'btn-ghost') + '" aria-pressed="' + (f.state === s[0]) + '" onclick="gdaSet_(\'state\',\'' + s[0] + '\')">' + s[1] + ' ' + cnt(s[0]) + '</button>').join('') + '</div>'
     + '<div class="gda-filter"><label>반 <select onchange="gdaSet_(\'ban\', this.value)">' + opt('all', '모두', f.ban) + opt('2', '2학년', f.ban) + opt('3', '3학년', f.ban) + bans.map(b => opt(b, b.charAt(0) + '-' + Number(b.slice(1)), f.ban)).join('') + '</select></label>'
     + '<label>칸 <select onchange="gdaSet_(\'slot\', this.value)">' + opt('', '모두', f.slot) + GuideData.SLOTS.map(s => opt(s.key, s.name, f.slot)).join('') + '</select></label>'
-    + (d.seasons && d.seasons.length > 1 ? '<label>시즌 <select onchange="GDA.pick={};gdaLoad_(this.value)">' + d.seasons.map(s => opt(s, s, d.season)).join('') + '</select></label>' : '')
-    + '<button type="button" class="btn btn-sm btn-ghost" onclick="gdaLoad_()">새로고침</button><a class="btn btn-sm btn-ghost" href="guide.html#book" target="_blank" rel="noopener">공략집 보기</a><a class="btn btn-sm btn-ghost" href="guide.html?preview=1" target="_blank" rel="noopener">학생 화면 미리보기</a></div>'
-    + (list.some(x => x.state !== '승인') ? '<div class="gda-bar"><button type="button" class="btn btn-ghost" onclick="gdaPickAll_()"' + (GDA.busy ? ' disabled' : '') + '>살펴볼 점 없는 글 모두 고르기</button><button type="button" class="btn" id="gdaApprove" onclick="gdaApprove_()"></button></div>' : '')
+    + (d.seasons && d.seasons.length > 1 ? '<label>시즌 <select onchange="GDA.pick={};gdaLoad_(this.value)"' + (GDA.busy ? ' disabled' : '') + '>' + d.seasons.map(s => opt(s, s, d.season)).join('') + '</select></label>' : '')
+    + '<button type="button" class="btn btn-sm btn-ghost" onclick="gdaLoad_()"' + (GDA.busy ? ' disabled' : '') + '>새로고침</button><a class="btn btn-sm btn-ghost" href="guide.html#book" target="_blank" rel="noopener">공략집 보기</a><a class="btn btn-sm btn-ghost" href="guide.html?preview=1" target="_blank" rel="noopener">학생 화면 미리보기</a></div>'
+    + (list.some(x => x.state !== '승인') ? '<div class="gda-bar"><button type="button" class="btn btn-ghost" onclick="gdaPickAll_()"' + (GDA.busy ? ' disabled' : '') + '>살펴볼 점 없는 새 글 모두 고르기</button><button type="button" class="btn" id="gdaApprove" onclick="gdaApprove_()"></button></div>' : '')
     + (list.length ? '<div class="gda-list">' + list.map(gdaCard_).join('') + '</div>' : '<p class="empty-hint">여기에 해당하는 글이 없어요.</p>') + '</section>';
   box.dataset.ask = GDA.ask;
   if(keep !== null && askOf === GDA.ask && $('gdaReason')) $('gdaReason').value = keep; // 다시 그려도 쓰던 이유를 지우지 않는다

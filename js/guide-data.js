@@ -34,6 +34,7 @@
     subject: g => (String(g) === '2' ? '2학년 세계사' : '3학년 한국사'),
     stages: sid => (/^[23]/.test(sid) && String(sid).slice(0, 3) !== '204' ? STAGES[String(sid).charAt(0)] : []),
     canWrite: sid => /^[23]\d{4}$/.test(sid) && !/^30[1-4]/.test(sid), // 3-1~3-4는 다른 선생님 수업(백엔드 classOwnerOf_가 다시 막는다)
+    season: d => { const m = d.getMonth() + 1; return m >= 11 || m <= 2; }, // 쓰는 때는 학년말(11~2월)만. 새 학년 첫 수업에는 읽기만 보인다
     /* 백엔드 guidePrivacyError_와 같은 기준. 내기 전에 미리 알려 준다 */
     nickError(nick, name) {
       const n = String(nick || '').replace(/\s+/g, ' ').trim(), nm = squash(name), k = squash(n);

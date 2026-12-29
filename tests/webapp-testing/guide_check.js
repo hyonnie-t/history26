@@ -1,5 +1,6 @@
 /* 역사 수업 공략집 시험(v213): 가짜 학생이 쓰기 → 교사 승인 → 보기까지 진짜 클릭으로 돈다.
  * 서버 응답은 백엔드 레포의 진짜 .gs를 mock_test.js의 메모리 시트에 올려 만든다 — 진짜 시트에는 아무것도 안 쓴다.
+ * 쓰기는 11~2월에만 열리므로(GuideData.season) 다른 달에 돌리면 쓰기 시험이 실패한다.
  * 사용: node tests/webapp-testing/guide_check.js <출력 폴더> [history26_backend 폴더]   (playwright가 다른 곳에 있으면 PW_MODULE=<경로>) */
 const fs = require('fs'), path = require('path'), http = require('http');
 const pw = (() => { for (const c of [process.env.PW_MODULE, 'playwright', 'C:/Users/user/AppData/Local/npm-cache/_npx/e41f203b7505f1fb/node_modules/playwright', 'C:/Users/alfzl/AppData/Local/npm-cache/_npx/e41f203b7505f1fb/node_modules/playwright']) { if (!c) continue; try { return require(c); } catch (e) { /* 다음 */ } } throw new Error('playwright 없음 — PW_MODULE로 경로를 알려 주세요'); })();
@@ -35,6 +36,7 @@ const SIZES = { w320: [320, 640], phone: [375, 740], tablet: [768, 1024], tablet
       const b = JSON.parse(rq.postData()); net.posts.push(b);
       if (net.mode === 'html') return send('<html>붐빔</html>');
       const r = be.POST(b);
+      if (net.mode === 'slow') await new Promise(x => setTimeout(x, 1500));
       if (net.mode === 'savedButHtml') { net.mode = 'ok'; return send('<html>저장은 됐는데 오류 화면</html>'); }
       return send(r);
     });
@@ -71,7 +73,7 @@ const SIZES = { w320: [320, 640], phone: [375, 740], tablet: [768, 1024], tablet
   await p.fill('#f-clear', '그 시대 사람이 되어 하루를 일기로 쓰기'); await p.fill('#f-how', '먼저 누구로 쓸지 정하고 자료에서 날짜를 찾아요.'); await p.fill('#f-miss', '기분만 쓰고 사건을 빼먹기 쉬워요.');
   ok(/임진왜란 일기/.test(await p.locator('.show .card').innerText()), '미리 보기에 바로 실림');
   await flat(p, '쓰기 폰'); await shot(p, '03_쓰기_폰', true);
-  await p.reload(); await p.waitForTimeout(500);
+  await p.reload(); await p.waitForSelector('.write');
   ok(await p.inputValue('#f-how') !== '', '새로고침해도 쓰던 글이 남음');
   await btn(p, '다음 칸 쓰기').click();
   await p.fill('#f-mistake', '가나다가 늦게 시작함'); await p.fill('#f-retry', '첫 문장부터 써 두기');
@@ -101,7 +103,7 @@ const SIZES = { w320: [320, 640], phone: [375, 740], tablet: [768, 1024], tablet
   await t.waitForSelector('.gda-card'); await t.waitForTimeout(300);
   ok(await t.locator('.gda-card').count() === 4, '교사 화면에 기다리는 글 4개');
   ok(await t.locator('.gda-warn').count() === 1 && await t.locator('.gda-card img').count() === 0, '친구 이름은 살펴볼 점으로, 태그는 글자로');
-  await btn(t, '살펴볼 점 없는 글 모두 고르기').click(); ok(await btn(t, '고른 3개 싣기').count() === 1, '살펴볼 점 있는 글은 한꺼번에 안 골라짐');
+  await btn(t, '살펴볼 점 없는 새 글 모두 고르기').click(); ok(await btn(t, '고른 3개 싣기').count() === 1, '살펴볼 점 있는 글은 한꺼번에 안 골라짐');
   await shot(t, '05_승인_PC', true);
   // 읽는 사이 학생이 고친 글
   be.POST({ action: 'guideSave', studentId: B.sid, studentName: B.name, session: B.token, nick: '지도수집가', items: [{ slot: 'intro', data: { game: '새로 고친 말', who: '아무나' } }] });
@@ -156,6 +158,30 @@ const SIZES = { w320: [320, 640], phone: [375, 740], tablet: [768, 1024], tablet
   await d.goto(base + '/index.html'); await d.waitForTimeout(500);
   await d.evaluate(() => { SESSION = { studentId: '30571', name: '가나다', grade: '3' }; document.getElementById('btnLogout').click(); });
   ok(await d.evaluate(() => !localStorage.getItem('h26_guide_30571')), '책 덮기를 누르면 이 기기의 초안을 지움');
+
+  /* 7. 검토에서 나온 것(2026-12-30) */
+  const E = student('30672', '사아자'); let e = await open('phone', E, url(E));
+  await btn(e, '공략 쓰기').click(); await e.waitForSelector('.slots'); await e.locator('.slot').nth(5).click(); await btn(e, '← 표지').click(); await e.waitForSelector('.cover');
+  await btn(e, '쓰던 공략 이어 쓰기').click(); await e.waitForSelector('.slots'); ok(true, '한 칸만 고르면 쓰기가 아니라 고르기로');
+  await e.locator('.slot').nth(0).click(); await e.fill('#nick', '3-5'); await btn(e, '고른 칸 쓰러 가기').click(); await e.waitForSelector('.write');
+  await e.fill('#f-msg', '힘내요 후배님'); await btn(e, '다음 칸 쓰기').click(); await e.fill('#f-game', '추리'); await e.fill('#f-who', '누구나 좋아요');
+  net.mode = 'slow'; await btn(e, '공략 내기').click(); await e.waitForTimeout(200);
+  ok(await e.locator('#app button:enabled').count() === 0, '내는 동안 모든 단추가 잠김'); await e.waitForSelector('.mine', { timeout: 10000 }); net.mode = 'ok';
+  ok(guideRows().filter(r => String(r[2]) === E.sid).every(r => r[6] === "'3-5"), '숫자 모양 닉네임도 글자로 저장');
+  await btn(e, '하나 더 쓰기').click(); await e.waitForSelector('.slots'); await e.locator('.slot').nth(3).click(); await btn(e, '고른 칸 쓰러 가기').click(); await e.waitForSelector('.write'); await e.fill('#f-name', '공책 한 권');
+  await e.goto(base + '/' + url(E) + '#done'); await e.reload(); await e.waitForSelector('.mine'); await e.getByRole('button', { name: '게임 소개 고치기' }).click(); await e.waitForSelector('.write'); await e.fill('#f-game', '탐험'); await btn(e, '고친 공략 내기').click(); await e.waitForSelector('.mine');
+  await btn(e, '하나 더 쓰기').click(); await e.waitForSelector('.slots'); ok(/쓰던 글이 있어요/.test(await text(e)), '쓰던 다른 칸 표시');
+  await e.locator('.slot').nth(3).click(); await btn(e, '고른 칸 쓰러 가기').click(); await e.waitForSelector('.write'); ok(await e.inputValue('#f-name') === '공책 한 권', '다른 글을 고쳐 내도 쓰던 칸이 남음');
+  const e2 = await e.context().newPage(); await e2.goto(base + '/index.html'); await e2.evaluate(() => localStorage.removeItem('h26_auth')); await e.waitForTimeout(1200);
+  ok(await e.locator('#f-name').count() === 0, '다른 탭에서 로그아웃하면 쓰던 화면이 사라짐'); await e2.close();
+  const e3 = await open('phone', E, url(E)); const doneRows = () => Object.values(be.sheets).flatMap(x => x.rows).filter(r => r.includes('역사수업_공략집') && r.map(String).includes(E.sid)).length;
+  await e3.waitForTimeout(500); ok(doneRows() === 1, '다른 기기에서 열어도 완료 기록은 한 줄');
+  await e3.evaluate(() => { document.querySelector('#app').dataset.old = '1'; window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); }).catch(() => {}); await e3.waitForTimeout(800);
+  ok(await e3.evaluate(() => !document.querySelector('#app').dataset.old), '뒤로 가기 저장본으로 돌아오면 새로 엶');
+  be.POST({ action: 'guideJudge', token: T, items: be.GET({ mode: 'guideAdmin', token: T }).entries.filter(x => x.studentId === E.sid && x.slot === 'next').map(x => ({ id: x.id, rev: x.rev, state: '돌려줌', reason: '조금 더' })) });
+  const t2 = await open('pc', null, 'index.html'); await t2.evaluate(tok => { TOKEN = tok; TEACHER_NAME = '효니'; setView_('dash'); GDA.f.state = ''; switchDashTab('guide'); }, T); await t2.waitForSelector('.gda-card');
+  await btn(t2, '살펴볼 점 없는 새 글 모두 고르기').click(); ok(await btn(t2, '고른 1개 싣기').count() === 1, '돌려보낸 글은 한꺼번에 안 골라짐');
+  net.mode = 'slow'; await btn(t2, '고른 1개 싣기').click(); await t2.evaluate(() => gdaLoad_()); await t2.waitForTimeout(2600); net.mode = 'ok'; ok(await t2.evaluate(() => GDA.busy === false), '싣는 중 새로고침해도 단추가 안 굳음');
 
   await browser.close(); server.close();
   console.log(bad ? 'FAIL ' + bad : '모두 통과'); process.exit(bad ? 1 : 0);
