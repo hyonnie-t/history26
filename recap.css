@@ -90,6 +90,24 @@ h1:focus,h2:focus{outline:none;} /* 화면이 바뀔 때 제목으로 초점만 
 .words li:nth-child(2){font-size:clamp(2.5rem,12vw,3.75rem);}
 .words li:nth-child(3){font-size:clamp(2rem,9vw,2.75rem);}
 .words small{margin-left:var(--space-2); font-family:var(--sans); font-weight:500; font-size:1rem; color:var(--sub);}
+/* 글 유형(v211) */
+.reel{overflow-x:clip;} /* 유형 이름이 커졌다 줄어드는 동안 옆으로 밀리지 않게 */
+.type-name{width:fit-content; transform-origin:left center; margin-top:var(--space-3); font-family:var(--serif); font-weight:700; font-size:clamp(2.5rem,11vw,4.5rem); line-height:1.3; color:var(--on);}
+.reel-page > div > .type-name{animation:stamp .7s cubic-bezier(.2,.9,.3,1.2) .45s both;}
+@keyframes stamp{from{opacity:0; transform:scale(1.15) rotate(-2deg);}}
+.reel-page > div > .type-name ~ *{animation-delay:.95s;}
+.type-say{margin-top:var(--space-3); font-size:1.25rem;}
+.traits{margin-top:var(--space-4); padding-top:var(--space-3); border-top:1px solid var(--line);}
+.traits h3{font-size:1rem; font-weight:600; color:var(--sub);}
+.traits ul{list-style:none; font-family:var(--serif); font-size:1.125rem;}
+.traits li{padding:var(--space-2) 0; border-bottom:1px solid var(--line);}
+.type-note{margin-top:var(--space-3); font-size:.95rem; color:var(--sub);}
+/* 책장 넘기기(v211): 지나간 장의 사본 */
+.reel.turning{position:fixed; left:0; right:0; z-index:10; pointer-events:none; transform-origin:left center; backface-visibility:hidden; box-shadow:0 0 40px rgba(60,35,20,.35); animation:turn .6s cubic-bezier(.45,.05,.35,1) both;}
+.reel.turning.back{transform-origin:right center; animation-name:turnback;}
+.reel.turning *{animation:none!important;}
+@keyframes turn{to{transform:perspective(1600px) rotateY(-92deg);}}
+@keyframes turnback{to{transform:perspective(1600px) rotateY(92deg);}}
 .then{margin-top:var(--space-4); padding-bottom:var(--space-3); border-bottom:1px solid var(--line); font-family:var(--serif); color:var(--sub);}
 .then b{font-family:var(--sans); color:var(--cover);}
 .reel-nav{display:flex; justify-content:space-between; gap:var(--space-2); width:100%; max-width:720px; margin:0 auto; padding-bottom:calc(var(--space-7) + var(--space-3));} /* 아래는 «선생님 도와주세요» 자리 */
@@ -191,6 +209,13 @@ textarea:focus,.line:focus{outline:3px solid rgba(92,36,28,.3); outline-offset:0
   .say{margin-top:var(--space-2); font-size:1.375rem;}
   .say.long{font-size:1.125rem;}
   .words li,.words li:nth-child(n){display:inline-block; margin-right:var(--space-4); font-size:1.75rem;}
+  .type-name{margin-top:0; font-size:2rem;}
+  .type-say{margin-top:0; font-size:1rem;}
+  .type-note{margin-top:0; font-size:.875rem;}
+  .traits{margin-top:var(--space-1); padding-top:var(--space-1);}
+  .traits h3{font-size:.875rem;}
+  .traits ul{font-size:.95rem;}
+  .traits li{display:inline-block; padding:var(--space-1) var(--space-3) var(--space-1) 0; border:0;}
   .reel-nav{justify-content:flex-start; padding-bottom:0;}
 }
 @media (max-width:639px){

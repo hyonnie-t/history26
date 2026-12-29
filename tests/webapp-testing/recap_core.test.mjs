@@ -76,13 +76,13 @@ const W = C.writings([
   act('라', '[역할] 농민\n다음에는 혁명보다 사람을 먼저 떠올리고 싶다.', '2026-12-03T01:00:00Z')]);
 test('자동 recap: 세기·순서·길이로만 뽑고 문장이 겹치지 않는다', () => {
   const R = C.reel(W);
-  assert.deepEqual(R.map(x => x.k), ['count', 'first', 'month', 'long', 'words', 'now']);
+  assert.deepEqual(R.map(x => x.k), ['count', 'first', 'month', 'long', 'words', 'now', 'type']);
   assert.equal(R[0].n, 4); assert.equal(R[2].m, 10); assert.equal(R[3].w.id, '나');
   const ts = R.filter(x => x.t).map(x => x.t); assert.equal(new Set(ts).size, ts.length);
   assert.deepEqual(R[4].words.map(x => x.t).sort(), ['농민', '세금', '혁명']);
 });
 test('글이 적으면 글 수를 말하지 않고, 없으면 recap도 없다', () => {
-  assert.deepEqual(C.reel(W.slice(0, 2)).map(x => x.k).filter(k => k !== 'words'), ['one', 'one']);
+  assert.deepEqual(C.reel(W.slice(0, 2)).map(x => x.k).filter(k => k !== 'words'), ['one', 'one', 'type']);
   assert.deepEqual(C.reel([]), []); assert.deepEqual(C.autoPicks([]), []);
 });
 test('책에 저절로 실릴 문장: 글마다 하나씩, 쓴 순서, 원문 그대로', () => {
@@ -93,7 +93,7 @@ test('책에 저절로 실릴 문장: 글마다 하나씩, 쓴 순서, 원문 �
 });
 test('아주 짧은 글만 있으면 숫자를 내걸지 않고, 같은 달이면 처음과 요즘으로 견주지 않는다', () => {
   const R = C.reel(C.writings(['재미있었다.', '어려웠다 진짜', '좋은 수업.'].map((t, i) => act('글' + i, t, '2026-08-2' + i + 'T01:00:00Z'))));
-  assert.deepEqual(R.map(x => x.k), ['first', 'now']); assert.equal(R[1].before, null);
+  assert.deepEqual(R.map(x => x.k), ['first', 'now', 'type']); assert.equal(R[1].before, null);
 });
 test('자주 나온 낱말에 대명사·동사 꼴은 안 나온다', () => {
   const w = ['기록을 보고 그들이 저희가 반면에 그랬다.', '사진을 보고는 그들의 저희는 반면 그랬다.', '영상을 보고 그들은 저희의 반면에 그랬다.'].map((t, i) => act('글' + i, t, '2026-09-0' + (i + 1) + 'T01:00:00Z'));
@@ -128,4 +128,31 @@ test('초안과 서버 기록 중 고르기', () => {
 test('내 책 한 장: 무엇이든 하나는 실린다', () => {
   const d = C.cardData(C.normState({ changed: '광해군' }), '테스트');
   assert.equal(d.title, '나의 역사책'); assert.equal(d.quotes.length, 1);
+});
+
+test('글 유형: 센 개수가 화면 문구와 같고, 글이 없으면 없고, 짧은 글에도 이름이 붙는다', () => {
+  const t = C.typeOf(C.writings([act('가', '세금 때문에 화가 났다고 한다. 흉년이 든 까닭도 있었다. 사람들이 모여서 소리를 질렀다.', '2026-09-01T02:00:00Z')]));
+  assert.equal(t.k, 'why'); assert.match(t.say, /2개/);
+  assert.equal(C.typeOf([]), null);
+  const s = C.typeOf(C.writings([act('나', '재미있었다.', '2026-09-01T02:00:00Z')]));
+  assert.equal(s.k, 'short'); assert.deepEqual(s.traits, []);
+  assert.ok(C.cardData(C.normState({}), '가', [], t).notes.some(n => n.t === t.name));
+});
+test('글 유형: 유형마다 그 유형이 나오는 글이 있다', () => {
+  const of = s => C.typeOf(C.writings([act('가', s, '2026-09-01T02:00:00Z')])).k;
+  assert.equal(of('그 뒤에 어떻게 됐는지 궁금하다. 왜 아무도 막지 않았을까?'), 'ask');
+  assert.equal(of('나라면 무서워서 도망쳤을 것이다. 남은 사람의 마음이 어땠을지 떠올렸다.'), 'heart');
+  assert.equal(of('이 일을 처음 알게 되었다. 예전과 다르게 보는 눈이 새로웠다.'), 'turn');
+  assert.equal(of('나라는 커졌다고 배웠다. 하지만 백성은 가난했다. 그런데 왕은 그 사실을 듣지 못했다.'), 'weigh');
+  assert.equal(of('나는 이 조약에 반대한다. 나는 끝까지 싸우자는 쪽이다.'), 'voice');
+});
+test('글 유형: 다른 낱말 속 글자는 세지 않는다', () => {
+  const of = s => C.typeOf(C.writings([act('가', s, '2026-09-01T02:00:00Z')])).k;
+  ['혁명이 일어나는 과정을 배웠다. 왕권이 끝나는 장면이 기억에 남는다.', '세금을 너무 많이 냈으니까. 왕이 전쟁에 돈을 썼으니까.', '우리나라면 다르게 했을 것이다. 힘이 센 나라면 전쟁을 쉽게 한다.',
+    '새로운 땅을 찾았다고 한다. 새로운 작물이 들어왔다고 한다.', '왕이 마음대로 세금을 걷었다. 마음에 드는 신하만 곁에 두었다.'].forEach(s => assert.equal(of(s), 'short', s));
+  assert.equal(of('왕이 그렇게 했을 때 나는 반대했을 것이다. 저는 끝까지 싸우자는 쪽입니다.'), 'voice');
+});
+test('글 유형: 이음말 뒤에 틀린 조사가 붙지 않는다', () => {
+  const t = C.typeOf(C.writings([act('가', '하지만 백성은 가난했다고 한다. 하지만 왕은 그것을 듣지 못했다. 하지만 신하는 알고 있었다.', '2026-09-01T02:00:00Z')]));
+  assert.ok(t.traits.includes('문장 이을 때 제일 많이 쓴 말은 ‘하지만’ (3번)'), t.traits.join('|'));
 });

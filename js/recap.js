@@ -1,7 +1,7 @@
 /* ══════════════ 나의 역사책 연말정산 — 화면 (v209, 2026-12-19) ══════════════
  * 계산은 js/recap-core.js(C), 그림은 js/recap-card.js. 이 파일은 화면·저장·불러오기만 한다.
  * 흐름(2026-12-19 효니 «자동 recap의 느낌이 났으면»): 표지 → 저절로 넘어가는 recap → 저절로 완성된 «내 책 한 장». 고르기·쓰기는 책에서 하고 싶은 것만.
- * 일부러 안 넣은 것: ① 점수·등수·반 평균·빠진 활동 ② AI가 학생을 평하는 문장
+ * 일부러 안 넣은 것: ① 점수·등수·반 평균·빠진 활동 ② AI가 학생을 평하는 문장(v211 «글 유형»은 AI가 아니라 낱말 세기이고, 센 개수를 같이 보여 준다)
  *   ③ 화면 이탈·붙여넣기 신호(AI 의심용이라 자기 글을 돌아보는 활동에는 맞지 않는다). */
 (function () {
   'use strict';
@@ -280,7 +280,7 @@
   const MENU = { pick: '실린 문장 바꾸기', title: '책 제목 붙이기', pair: '처음 글과 요즘 글 나란히 읽기', next: '아직 궁금한 것 적기', scene: '오래 남은 장면 적기', changed: '생각이 바뀐 것 적기' };
 
   /* ── recap 한 장 한 장 ── 숫자와 학생 글만 놓는다. 잘했다·부족하다는 말은 쓰지 않는다 */
-  const TONE = { count: 'cover', first: 'page', month: 'gold', long: 'page', words: 'cover', now: 'page', one: 'page' };
+  const TONE = { count: 'cover', first: 'page', month: 'gold', long: 'page', words: 'cover', now: 'page', one: 'page', type: 'cover' };
   const said = (t, w) => [t && el('blockquote', { class: 'say' + (C.len(t) > 70 ? ' long' : '') }, el('span', {}, t)), el('p', { class: 'from' }, w.title + ' · ' + C.month(w.at) + '월')];
   function big(n, unit) { // 숫자가 올라가는 움직임. 화면 읽기에는 끝 숫자만
     const s = el('span', { 'aria-hidden': 'true' }, n.toLocaleString('ko-KR')), t0 = performance.now();
@@ -294,8 +294,23 @@
     long: d => el('div', {}, el('h2', {}, '가장 길게 쓴 글'), said(d.t, d.w), el('p', { class: 'more' }, '이 글 하나에 ' + d.chars.toLocaleString('ko-KR') + '자를 썼어요.')),
     words: d => el('div', {}, el('h2', {}, '내 글에 자주 나온 낱말'), el('ol', { class: 'words' }, d.words.map(w => el('li', {}, w.t, el('small', {}, w.n + '번'))))),
     now: d => el('div', {}, el('h2', {}, d.before ? '그리고 요즘은 이렇게 써요' : '그리고 이런 글도 남겼어요'), d.before && d.before.t && el('p', { class: 'then' }, el('b', {}, C.month(d.before.w.at) + '월'), ' ' + d.before.t), said(d.t, d.w)),
+    type: d => el('div', { class: 'type' }, el('h2', {}, '재미로 보는 내 글쓰기 유형'), el('p', { class: 'type-name' }, d.ty.name), el('p', { class: 'type-say' }, d.ty.say),
+      d.ty.traits.length > 0 && el('div', { class: 'traits' }, el('h3', {}, '이런 것도 보여요'), el('ul', {}, d.ty.traits.map(t => el('li', {}, t)))), el('p', { class: 'type-note' }, '단어 개수만 세어 본 거라 재미로만 봐 주세요.')),
     one: d => el('div', {}, el('h2', {}, C.month(d.w.at) + '월의 나는 이렇게 썼어요'), said(d.t, d.w))
   };
+
+  /* 책장 넘기기(v211). 지나간 장의 사본을 위에 덮어 두고 넘긴다. 새 장은 그 아래에 이미 그려져 있어 빨리 눌러도 막히지 않는다 */
+  function turn(back, next) {
+    const old = app.querySelector('.reel'), y = scrollY;
+    document.querySelectorAll('.turning').forEach(n => n.remove());
+    if (!old || matchMedia('(prefers-reduced-motion:reduce)').matches) return next();
+    const c = old.cloneNode(true); // 사본에는 단추·저절로 넘기기 동작이 따라오지 않는다
+    c.classList.add('turning'); if (back) c.classList.add('back');
+    c.setAttribute('aria-hidden', 'true'); c.inert = true; c.style.top = -y + 'px'; c.style.height = old.offsetHeight + 'px';
+    next();
+    document.body.append(c);
+    setTimeout(() => c.remove(), 700);
+  }
 
   const VIEWS = {
     cover() {
@@ -315,9 +330,9 @@
       at = Math.max(0, Math.min(at, last));
       const d = pages[at], body = PAGE[d.k](d);
       const move = to => {
-        if (to > last) return toBook();
-        if (to < 0) return go('cover');
-        at = to; history.replaceState({ step: 'reel', at }, ''); render('reel');
+        if (to > last) return turn(false, toBook);
+        if (to < 0) return turn(true, () => go('cover'));
+        turn(to < at, () => { at = to; history.replaceState({ step: 'reel', at }, ''); render('reel'); });
       };
       /* 넘어가는 시간은 읽을 글자 수만큼. 움직임을 줄인 기기에서는 저절로 넘기지 않는다(CSS 움직임이 꺼져 animationend가 안 온다) */
       const sec = Math.min(16, 4.5 + C.len(body.textContent) * .07).toFixed(1);
@@ -360,7 +375,7 @@
     next: () => ask('next', '역사에서 아직 궁금한 것은 무엇인가요?', '답을 몰라도 되는 질문이에요.'),
     title: () => ask('title', '내 역사책에 제목을 붙여 주세요', '비워 두면 «나의 역사책»이 제목이 돼요.'),
     book() {
-      const d = C.cardData(S, name, C.words(W, 5)), no = ++drawNo;
+      const d = C.cardData(S, name, C.words(W, 5), C.typeOf(W)), no = ++drawNo;
       const holder = el('div', { class: 'card-wait', id: 'card', role: 'status' }, '책 한 장을 그리고 있어요…');
       const saveBtn = el('button', { class: 'btn', type: 'button', disabled: true, onclick: saveImage }, '그림으로 저장');
       RecapCard.ready(d).then(() => {

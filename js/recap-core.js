@@ -4,7 +4,7 @@
  * 하는 일
  *  1) 학생 기록(mode=student의 activities)에서 «학생이 쓴 글»만 고른다 — 자가체크·발표 지급·게임 결과·AI 대화 붙여넣기는 뺀다.
  *  2) 글 하나를 줄·문장으로 나눈다. 웹앱이 붙인 양식 문구([역할] 농민, ① 내 선택과 이유 …)는 «고를 수 없는 글자»로 표시한다.
- *     지우지 않고 흐리게 보여 주는 까닭: 양식 문구까지 보여야 학생이 무슨 질문에 쓴 글인지 떠올린다.
+ *     지우지 않고 흐리게 보여 주는 이유: 양식 문구까지 보여야 학생이 무슨 질문에 쓴 글인지 떠올린다.
  *  3) 고른 문장과 답(state)을 시트에 남길 글·JSON으로 바꾸고, 서버 기록과 이 기기에 남은 초안 중 무엇을 쓸지 정한다.
  * 기준 자료: 2026-12-19 실제 시트를 개수로만 세어 봄 — 기록은 2026-08부터, 글 길이 중앙값 11~710자, 최대 3,116자(AI 대화). */
 (function (root, make) {
@@ -37,7 +37,7 @@
     '역사 카드', '대화 전 질문', '짝과 비교', '찾아본 낱말', '실제 역사']);
   /* 줄 가운데에 붙어 나올 때도 새 줄로 나누는 머리말(뒤는 학생 글) */
   const MID_LABELS = new Set(['이유', '최종 이유', '최종 입장', '반론 인지', '비교', '해결', '일기', '평가', '확장 질문', '내 판단', '비교 서술', '참전 이유', '얻고 싶은 것', '걱정되는 것']);
-  /* «[근거] 고른 자료 / 내가 쓴 까닭»처럼 첫 « / » 앞만 고른 값이고 뒤는 학생 글인 것(나폴레옹·제국주의 활동) */
+  /* «[근거] 고른 자료 / 내가 쓴 이유»처럼 첫 « / » 앞만 고른 값이고 뒤는 학생 글인 것(나폴레옹·제국주의 활동) */
   const TAIL_LINE = /^\s*\[(?:근거|자료 2|평가|정보 뒤)\] .*? \/ /;
   /* 앱이 채워 준 문장 틀. 뒤에 이어 쓴 글만 학생 글이다 */
   const FRAMES = /^최씨정권의 강화도 천도, 나는 \([^)\n]{1,20}\)에 가깝다고 본다\.\s*/;
@@ -94,7 +94,7 @@
       const m = line.match(/^\[([^\]]{1,80})\](?:\s+(.*))?$/);
       if (m) {
         label = m[1].trim(); line = m[2] || '';
-        const d = DROP_LABELS.has(label) && !(label === '근거' && before === '배심원 판결'); // 배심원이 쓴 판결 까닭은 학생 글
+        const d = DROP_LABELS.has(label) && !(label === '근거' && before === '배심원 판결'); // 배심원이 쓴 판결 이유는 학생 글
         before = label;
         dropSection = d && !line; drop = d;
         if (!line) { lines.push({ label, parts: [] }); return; }
@@ -102,7 +102,7 @@
       const parts = [];
       const num = line.match(/^(?:[①-⑳]|\d{1,2}\)|\d{1,2}\.(?=\s+\D)|[-•·▶■✓☑])\s*/); // «1. »만 번호. «3.1 운동», «4. 19 혁명»은 글
       if (num) { parts.push({ t: num[0], pick: false }); line = line.slice(num[0].length); }
-      const frame = line.match(FRAMES) || (dropSection && num && line.match(/^\([^)]{1,60}\)\s+(?=\S)/)); // «- (고른 근거) 내가 쓴 까닭»
+      const frame = line.match(FRAMES) || (dropSection && num && line.match(/^\([^)]{1,60}\)\s+(?=\S)/)); // «- (고른 근거) 내가 쓴 이유»
       if (frame) { parts.push({ t: frame[0], pick: false }); line = line.slice(frame[0].length); drop = false; }
       if (FORM_LINES.has(line.trim()) || /^Q\.\s/.test(line)) { parts.push({ t: line, pick: false }); lines.push({ label, parts }); return; }
       const h = line.match(/^([^:：.!?"“]{1,16}|[^:：]{1,30}★\s?\d)\s*[:：](?!\d)\s*/); // «3:30»은 머리말이 아니다
@@ -201,12 +201,43 @@
   /* 용언 끝과 모양이 같아 걸러지지만 역사 글에 자주 나오는 이름씨 */
   const KEEP = new Set(['고려', '신하', '토지', '정치', '군인', '시민', '농민', '상인', '노인', '여인', '조선인', '한국인', '일본인', '유럽인', '거란인', '흑인', '백인', '원주인', '주인', '전하', '무기', '위기', '용기', '일기', '경기', '포기', '분위기', '시기', '인기', '계기', '사건', '조약돌', '문서', '독립선언서', '선언서', '질서', '순서', '국가', '의지', '편지', '식민지', '영지', '유지', '기지', '지지', '폐지', '저지', '금지', '지하', '사고', '광고', '경고', '최고', '창고', '권한', '제한', '북한', '남한', '대한', '원한', '무한', '확인', '원인', '개인', '본인', '부인', '군은', '노예무역', '가면', '장면', '측면', '화면', '성서', '종교', '도서', '죽음', '믿음', '얼음', '웃음', '젊음', '처음', '마음', '마을', '가을', '노을', '대운', '행운', '서운']);
 
+  /* ── 재미로 보는 글 유형(v211) ── 효니 «이런 유형이시네요 이런 특징이 있네요 이런 거 재미로 덧붙여주면 좋을 거 같은데»(2026-12-29).
+   * AI가 아니라 «이 말이 든 문장이 몇 개인가»만 센다. 잘함·부족함이 아니라 말버릇이고, 화면에 센 개수를 같이 보여 준다.
+   * 문구는 선생님이 툭 건네는 말처럼 쓴다. «탐정형·장인형» 같은 별명과 «~하는 글이에요» 꼴은 효니가 AI 티 난다고 해서 뺌(2026-12-29)
+   * base = 흔한 정도(짐작값). «때문»·«나는»처럼 누구나 쓰는 말이 늘 이기지 않게 나눈다. 한 유형으로 몰리면 이 숫자만 고친다 */
+  /* «일어나는»의 나는, «우리나라면», «썼으니까», «마음대로»는 세지 않는다. 뒤보기 (?<!)는 오래된 아이패드에서 화면 전체가 멈춰서 쓰지 않는다 */
+  const TYPES = [
+    { k: 'why', name: '이유 꼭 쓰는 타입', re: /(때문|까닭|이유|왜냐)/, base: .16, say: n => '‘때문에’, ‘이유’ 같은 말이 들어간 문장이 ' + n + '개 있어요. 왜 그런지 안 쓰면 찜찜한가 봐요.', also: '이유도 자주 써요' },
+    { k: 'ask', name: '질문 많은 타입', re: /(궁금|[?？]|[^니]까[.…]*$)/, base: .12, say: n => '궁금해하거나 물어보는 문장이 ' + n + '개 있어요. 수업 때 손 들고 물어봐도 돼요.', also: '가끔 질문도 해요' },
+    { k: 'heart', name: '감정이입 하는 타입', re: /((?:^|[,.] *|만약 |만일 )나라면|나였다면|내가.{0,20}(?:였다면|이었다면|라면)|입장|처지|마음(?!대로|껏|먹|에 [드들])|심정|무서|무섭|슬프|슬펐|슬픔|억울|힘들|속상|안타까)/, base: .16, say: n => '‘나라면’, ‘입장’, ‘마음’ 같은 말이 들어간 문장이 ' + n + '개 있어요. 옛날 일인데 남 일처럼 안 쓰네요.', also: '그 사람 입장도 생각해 봐요' },
+    { k: 'turn', name: '몰랐던 거 적어 두는 타입', re: /(알게|알았|깨달|바뀌|바뀐|바뀔|달라졌|달라진|새로웠|몰랐)/, base: .13, say: n => '‘알게 됐다’, ‘몰랐다’ 같은 말이 들어간 문장이 ' + n + '개 있어요. 수업 듣고 생각이 좀 바뀌었나 봐요.', also: '새로 안 것도 적어 놨어요' },
+    { k: 'weigh', name: '반대쪽도 보는 타입', re: /(하지만|그러나|그런데|반면|그래도|한편|지만[ ,])/, base: .2, say: n => '‘하지만’, ‘그런데’ 같은 말이 들어간 문장이 ' + n + '개 있어요. 한쪽 얘기만 듣고는 못 넘어가는 편이네요.', also: '반대쪽 얘기도 같이 써요' },
+    { k: 'voice', name: '할 말은 하는 타입', re: /((?:^|[^가-힣])[나저]는|내 생각|제 생각|생각한다|생각합니다|라고 본다)/, base: .24, say: n => '‘나는’, ‘내 생각’ 같은 말이 들어간 문장이 ' + n + '개 있어요. 내 생각을 안 숨기는 편이네요.', also: '내 생각도 자주 써요' }];
+  const LINKS = ['그래서', '하지만', '그런데', '그리고', '그러나', '왜냐하면', '그래도', '또한'];
+  function typeOf(list) {
+    const ss = (list || []).reduce((a, w) => a.concat(pickable(w.lines)), []);
+    if (!ss.length) return null;
+    /* 한 번 나온 말로 정해지지 않게 두 문장부터. 문장이 적을 때 튀지 않게 분모에 4를 더한다 */
+    const rank = TYPES.map(t => { const n = ss.filter(s => t.re.test(s)).length; return { t, n, s: n / (ss.length + 4) / t.base }; }).filter(x => x.n >= 2).sort((a, b) => b.s - a.s);
+    const chars = ss.reduce((a, s) => a + len(s), 0), traits = [];
+    let out;
+    if (rank.length) out = { k: rank[0].t.k, name: rank[0].t.name, say: rank[0].t.say(rank[0].n) };
+    else if (chars / list.length >= 80) out = { k: 'long', name: '쓰다 보면 길어지는 타입', say: '글 한 편이 평균 ' + Math.round(chars / list.length) + '자예요. 쓰다 보니 길어졌죠?' };
+    else out = { k: 'short', name: '할 말만 쓰는 타입', say: '빙 돌려 말하지 않고 바로 쓰는 편이네요.' };
+    if (rank[1]) traits.push(rank[1].t.also);
+    const link = LINKS.map(t => ({ t, n: ss.reduce((a, s) => a + s.split(/[\s,]+/).filter(x => x === t).length, 0) })).sort((a, b) => b.n - a.n)[0];
+    if (link.n >= 3) traits.push('문장 이을 때 제일 많이 쓴 말은 ‘' + link.t + '’ (' + link.n + '번)');
+    if (ss.length >= 5 && out.k !== 'short') { const avg = Math.round(chars / ss.length); if (avg >= 45) traits.push('문장이 긴 편이에요 (평균 ' + avg + '자)'); else if (avg <= 25) traits.push('문장이 짧은 편이에요 (평균 ' + avg + '자)'); }
+    out.traits = traits.slice(0, 2);
+    return out;
+  }
+
   /* 넘겨 볼 장들. 글이 3편보다 적으면 글 수·글자 수를 말하지 않는다 */
   function reel(list) {
     if (!list.length) return [];
     const used = new Set(), say = w => { const t = oneSentence(w, used); if (t) used.add(t); return t; }, ws = words(list, 5), out = [];
-    const wordPage = ws.length >= 3 ? [{ k: 'words', words: ws }] : [];
-    if (list.length < MIN_WRITINGS) return list.map(w => ({ k: 'one', w, t: say(w) })).concat(wordPage);
+    const wordPage = ws.length >= 3 ? [{ k: 'words', words: ws }] : [], ty = typeOf(list), typePage = ty ? [{ k: 'type', ty }] : []; // 유형은 맨 끝 장
+    if (list.length < MIN_WRITINGS) return list.map(w => ({ k: 'one', w, t: say(w) })).concat(wordPage, typePage);
     const first = list[0], last = list[list.length - 1], sizes = list.map(textLen), long = list[sizes.indexOf(Math.max.apply(null, sizes))];
     const firstT = say(first), lastT = say(last);
     const chars = sizes.reduce((a, b) => a + b, 0), top = Math.max.apply(null, sizes);
@@ -217,7 +248,7 @@
     if (ms.length > 1 && by[ms[0]].length > by[ms[1]].length) out.push({ k: 'month', m: Number(ms[0]), n: by[ms[0]].length, titles: by[ms[0]] });
     const longT = top >= 50 ? say(long) : null; // 실을 문장이 남아 있을 때만 한 장
     if (longT) out.push({ k: 'long', w: long, t: longT, chars: top });
-    return out.concat(wordPage, [{ k: 'now', w: last, t: lastT, before: month(first.at) === month(last.at) ? null : { w: first, t: firstT } }]); // 같은 달이면 «처음과 요즘»으로 견주지 않는다
+    return out.concat(wordPage, [{ k: 'now', w: last, t: lastT, before: month(first.at) === month(last.at) ? null : { w: first, t: firstT } }], typePage); // 같은 달이면 «처음과 요즘»으로 견주지 않는다
   }
   /* 책에 저절로 실릴 문장: 처음 글·가장 길게 쓴 글·요즘 글에서 하나씩(겹치면 다른 글에서), 쓴 순서대로 */
   function autoPicks(list) {
@@ -255,7 +286,7 @@
   const stateKey = s => JSON.stringify(normState(s));
 
   /* 내 책 한 장에 실을 것. 인용(본문)은 고른 문장 → 기억나는 장면 → 생각이 바뀐 것, 아래 두 칸은 나란히 보니·궁금한 것 */
-  function cardData(s, who, ws) {
+  function cardData(s, who, ws, ty) {
     const quotes = s.picks.map(p => ({ t: p.t, src: p.n + (p.m ? ' · ' + p.m + '월' : '') }));
     if (clean(s.scene)) quotes.push({ t: clean(s.scene), src: '가장 오래 남은 장면' });
     if (clean(s.changed)) quotes.push({ t: clean(s.changed), src: '생각이 바뀐 사건이나 인물' });
@@ -263,6 +294,7 @@
     if (clean(s.seen)) notes.push({ k: '두 글을 나란히 보니', t: clean(s.seen) });
     if (clean(s.next)) notes.push({ k: '아직 궁금한 것', t: clean(s.next) });
     if (ws && ws.length >= 3) notes.push({ k: '내 글에 자주 나온 낱말', t: ws.map(w => w.t).join(', ') });
+    if (ty) notes.push({ k: '내 글쓰기 유형', t: ty.name });
     return { title: clean(s.title) || '나의 역사책', quotes, notes, name: clean(who) };
   }
 
@@ -289,7 +321,7 @@
   }
   /* 초안은 저장에 성공하면 지우므로, 남아 있으면 «아직 저장 안 한 것»이다.
    * 초안을 쓸 때 보던 서버 기록(base = 그 내용)이 그대로면 초안, 그 뒤 다른 기기에서 저장했으면 나중 것.
-   * base를 시각이 아니라 내용으로 두는 까닭: 기기 시계가 틀려도 어긋나지 않게 */
+   * base를 시각이 아니라 내용으로 두는 이유: 기기 시계가 틀려도 어긋나지 않게 */
   function choose(saved, draft) {
     const d = draft && draft.state ? { at: Number(draft.at) || 0, base: String(draft.base || ''), state: normState(draft.state) } : null;
     if (d && isEmpty(d.state) && !clean(d.state.title) && saved) return { state: saved.state, from: 'server' };
@@ -298,6 +330,6 @@
     return { state: normState({}), from: 'new' };
   }
 
-  return { RECAP_ID, MAX_PICKS, MIN_WRITINGS, LIMITS, PICK_MAX, isSkipped, parse, pickable, niceTitle, titleMap, writings, month, steps, oneSentence, words, reel, autoPicks,
+  return { RECAP_ID, MAX_PICKS, MIN_WRITINGS, LIMITS, PICK_MAX, isSkipped, parse, pickable, niceTitle, titleMap, writings, month, steps, oneSentence, words, typeOf, reel, autoPicks,
     normState, samePick, togglePick, isEmpty, stateKey, cardData, payload, serverSaved, choose, clean, len };
 });
