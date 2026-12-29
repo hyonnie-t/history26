@@ -147,6 +147,12 @@ const SIZES = { w320: [320, 640], phone: [375, 740], tablet: [768, 1024], tablet
   await m.locator('.pin').nth(2).click(); await m.waitForSelector('.stage-g'); ok(await m.evaluate(() => location.hash) === '#book/stage' && /스테이지 공략/.test(await m.locator('.toc [aria-current]').innerText()), '이름표를 누르면 그 장소로');
   ok(!await m.locator('.more .card').first().isVisible(), '두 번째 공략은 접혀 있음'); await m.locator('.more summary').first().click(); ok(await m.locator('.more .card').first().isVisible(), '누르면 공략 전체가 펼쳐짐');
   ok(await m.locator('.stage-g h3.t').count() === 2, '목록에 있는 스테이지 이름만 제목 글꼴'); await btn(m, '← 지도로').click(); await m.waitForSelector('.world'); await m.context().close();
+  const h = await open('tabletL', A, url(A)); await h.waitForTimeout(900);
+  ok(await h.evaluate(() => document.documentElement.scrollHeight <= innerHeight), '로그인한 표지가 한 화면에 꼭 맞음(도움 단추 빈칸 없음)');
+  await h.keyboard.press('Tab'); ok(await h.evaluate(() => { const e = document.activeElement; return e.matches('.btn.main:focus-visible') && getComputedStyle(e).outlineColor === 'rgb(255, 255, 255)'; }), '어두운 표지에서 초점 테두리가 보임');
+  await h.goto(base + '/guide.html?preview=1#book');
+  for (const z of [[1536, 650], [1366, 600], [1920, 900]]) { await h.setViewportSize({ width: z[0], height: z[1] }); await h.waitForTimeout(300); ok(await h.evaluate(() => [...document.querySelectorAll('.pin')].every(a => { const b = a.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight; })), '납작한 창에서도 이름표 여섯 개 ' + z); }
+  await h.context().close();
   net.mode = 'html'; const f = await open('phone', null, 'guide.html#book'); await f.waitForSelector('text=다시 불러오기', { timeout: 15000 }); net.mode = 'ok'; await btn(f, '다시 불러오기').click(); await f.waitForFunction(() => /장소마다 공략을 남겼어요/.test(document.querySelector('.wh').textContent)); await f.locator('.chapters a').first().click(); await f.waitForSelector('.card'); ok(true, '못 불러오면 다시 불러오기로 살아남');
 
   /* 6. 앞반·미리보기·로그아웃 */

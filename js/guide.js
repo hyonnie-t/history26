@@ -200,7 +200,7 @@
     const link = (s, i, cls, at, more) => el('a', { class: cls, href: '#book/' + s.key, style: at }, el('b', {}, String(i + 1)), el('span', {}, s.name), more);
     mapView.fill = () => {
       words.textContent = book.st === 'bad' ? '공략집을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.' : book.st !== 'ok' ? '공략집을 펼치고 있어요. 잠깐만 기다려 주세요.'
-        : book.entries.length ? '먼저 지나간 플레이어들이 장소마다 공략을 남겼어요.' : '아직 실린 공략이 없어요. 선배들이 남긴 글을 읽고 있으니 조금만 기다려 주세요.';
+        : book.entries.length ? (book.seasons.length > 1 ? '시즌 ' + book.season + ' · ' : '') + '먼저 지나간 플레이어들이 장소마다 공략을 남겼어요.' : '아직 실린 공략이 없어요. 선배들이 남긴 글을 읽고 있으니 조금만 기다려 주세요.';
       again.hidden = book.st !== 'bad';
       G.SLOTS.forEach(s => { n[s.key].textContent = book.st === 'ok' ? book.entries.filter(x => x.slot === s.key).length + '편' : ''; });
     };
