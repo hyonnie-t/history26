@@ -58,8 +58,8 @@ const W = { phone: [360, 740], tablet: [768, 1024], tabletL: [1180, 820], pc: [1
   const hold = async p => { const b = btn(p, '멈추기'); if (await b.count()) await b.click(); };
   /* recap을 끝까지 넘겨 책까지. 지나온 장의 제목을 돌려준다 */
   async function through(p, shots) {
-    await btn(p, '책 펼치기').click(); await p.waitForSelector('.reel'); await hold(p); const seen = [];
-    for (let i = 0; i < 12 && await p.locator('.reel').count(); i++) { seen.push(await h2(p)); if (shots) { await p.waitForTimeout(1700); await shot(p, shots + '_r' + (i + 1)); await flat(p, shots + ' recap ' + (i + 1)); } await p.locator('.reel-btn.go').click(); }
+    await btn(p, '책 펼치기').click(); await p.waitForSelector('#app .reel'); await hold(p); const seen = [];
+    for (let i = 0; i < 12 && await p.locator('#app .reel').count(); i++) { seen.push(await h2(p)); if (shots) { await p.waitForTimeout(1700); await shot(p, shots + '_r' + (i + 1)); await flat(p, shots + ' recap ' + (i + 1)); } await p.locator('#app .reel-btn.go').click(); }
     return seen;
   }
   const saved = p => p.waitForSelector('.state.ok', { timeout: 20000 });
@@ -68,7 +68,7 @@ const W = { phone: [360, 740], tablet: [768, 1024], tabletL: [1180, 820], pc: [1
     const { p, be, ctx } = await open(w, sample('many'));
     await p.waitForSelector('.book'); await p.evaluate(() => document.fonts.ready); await shot(p, w + '_1표지'); await flat(p, w + ' 표지');
     const seen = await through(p, w); await cardReady(p); await saved(p); await p.waitForTimeout(350); await shot(p, w + '_책'); await flat(p, w + ' 책');
-    ok(seen.length >= 5 && /남긴 글/.test(seen[0]) && /요즘/.test(seen[seen.length - 1]), w + ': recap ' + seen.length + '장');
+    ok(seen.length >= 5 && /남긴 글/.test(seen[0]) && /요즘/.test(seen[seen.length - 2]) && /글쓰기 유형/.test(seen[seen.length - 1]), w + ': recap ' + seen.length + '장');
     ok(be.posts.length === 1 && be.posts[0].gameName === C.RECAP_ID && be.posts[0].session === 't' && JSON.parse(be.posts[0].choicesJson).recap.picks.length === 3, w + ': 아무것도 안 골라도 세 문장이 실려 한 번 저장');
     await btn(p, '처음 글과 요즘 글 나란히 읽기').click(); await p.waitForSelector('#pair0'); await shot(p, w + '_나란히'); await flat(p, w + ' 나란히');
     await p.fill('#f', '처음 글은 짧았는데 나중 글에는 사람이 나온다.'); await btn(p, '책에 넣기').click(); await cardReady(p); await saved(p);
@@ -85,7 +85,7 @@ const W = { phone: [360, 740], tablet: [768, 1024], tabletL: [1180, 820], pc: [1
       ok(await p.evaluate(() => !Object.keys(localStorage).some(k => k.indexOf('h26_recap_') === 0)), '저장에 성공하면 초안은 지워진다');
       const n = be.posts.length, r = await open(w, null, { ctx, be }); await btn(r.p, '내 책 한 장 바로 보기').click(); await cardReady(r.p);
       ok(/사람이 보이는 역사/.test(await r.p.getAttribute('#card', 'alt')), '다시 들어오면 저장한 책이 그대로');
-      await btn(r.p, '처음부터 다시 보기').click(); await hold(r.p); while (await r.p.locator('.reel').count()) await r.p.locator('.reel-btn.go').click();
+      await btn(r.p, '처음부터 다시 보기').click(); await hold(r.p); while (await r.p.locator('#app .reel').count()) await r.p.locator('#app .reel-btn.go').click();
       await cardReady(r.p); ok(/사람이 보이는 역사/.test(await r.p.getAttribute('#card', 'alt')) && be.posts.length === n, 'recap을 다시 봐도 고친 책이 그대로이고 또 저장하지 않는다');
       await r.p.getByRole('button', { name: /아직 궁금한 것/ }).click(); await r.p.fill('#f', '쓰다 만 질문'); await r.p.close();
       const r2 = await open(w, null, { ctx, be }); await btn(r2.p, '내 책 한 장 바로 보기').click(); await cardReady(r2.p); ok(/쓰다 만 질문/.test(await r2.p.getAttribute('#card', 'alt')), '저장 전에 닫아도 고치던 것이 남는다');
@@ -94,13 +94,13 @@ const W = { phone: [360, 740], tablet: [768, 1024], tabletL: [1180, 820], pc: [1
   }
 
   { // 저절로 넘어가기·멈추기·옆을 눌러 넘기기·뒤로 가기
-    const { p, ctx } = await open('phone', sample('many')); await btn(p, '책 펼치기').click(); await p.waitForSelector('.reel'); const t1 = await h2(p);
+    const { p, ctx } = await open('phone', sample('many')); await btn(p, '책 펼치기').click(); await p.waitForSelector('#app .reel'); const t1 = await h2(p);
     await p.waitForFunction(t => document.querySelector('h2') && document.querySelector('h2').textContent !== t, t1, { timeout: 15000 }); ok(true, '가만히 있으면 저절로 다음 장');
     await btn(p, '멈추기').click(); const t2 = await h2(p); await p.waitForTimeout(11000); ok(await h2(p) === t2, '멈추면 안 넘어간다');
     await p.mouse.click(330, 250); const t3 = await h2(p); await p.mouse.click(20, 250); ok(t3 !== t2 && await h2(p) === t2, '화면 오른쪽은 다음, 왼쪽은 이전');
-    await p.reload(); await p.waitForSelector('.book'); await btn(p, '책 펼치기').click(); await p.waitForSelector('.reel'); await p.locator('.reel-btn.go').click(); await p.goBack(); ok(await p.locator('.book').isVisible(), 'recap에서 뒤로 가면 표지');
+    await p.reload(); await p.waitForSelector('.book'); await btn(p, '책 펼치기').click(); await p.waitForSelector('#app .reel'); await p.locator('#app .reel-btn.go').click(); await p.goBack(); ok(await p.locator('.book').isVisible(), 'recap에서 뒤로 가면 표지');
     await ctx.close();
-    const c2 = await browser.newContext({ viewport: { width: 360, height: 740 }, reducedMotion: 'reduce', serviceWorkers: 'block' }); const m = await c2.newPage(); await m.goto(base + '/recap.html?preview=1'); await btn(m, '책 펼치기').click(); await m.waitForSelector('.reel'); const r1 = await h2(m); await m.waitForTimeout(9000);
+    const c2 = await browser.newContext({ viewport: { width: 360, height: 740 }, reducedMotion: 'reduce', serviceWorkers: 'block' }); const m = await c2.newPage(); await m.goto(base + '/recap.html?preview=1'); await btn(m, '책 펼치기').click(); await m.waitForSelector('#app .reel'); const r1 = await h2(m); await m.waitForTimeout(9000);
     ok(await h2(m) === r1 && !(await btn(m, '멈추기').isVisible()), '움직임을 줄인 기기에서는 저절로 넘기지 않는다'); await c2.close();
   }
 
@@ -149,8 +149,8 @@ const W = { phone: [360, 740], tablet: [768, 1024], tabletL: [1180, 820], pc: [1
     await t.p.getByRole('button', { name: /책 제목/ }).click(); await t.p.fill('#f', '손으로 고친 제목'); await btn(t.p, '뒤로').click(); await cardReady(t.p); await saved(t.p); const n = be.posts.length;
     ok(/손으로 고친 제목/.test(be.posts[n - 1].reflection), '고치다 «뒤로»로 나가도 저장된다');
     await through(p); await saved(p); await cardReady(p); ok(be.posts.length === n && /손으로 고친 제목/.test(await p.getAttribute('#card', 'alt')), '오래 열어 둔 탭이 손으로 고친 책을 덮지 않는다'); await ctx.close();
-    const l = await browser.newContext({ viewport: { width: 740, height: 360 }, serviceWorkers: 'block' }), m = await l.newPage(); await m.goto(base + '/recap.html?preview=1'); await btn(m, '책 펼치기').click(); await m.waitForSelector('.reel'); let low = 0;
-    while (await m.locator('.reel').count()) { await hold(m); await m.waitForTimeout(700); const y = await m.locator('.reel-btn.go').boundingBox(); if (y.y + y.height > 361) low++; await m.screenshot({ path: path.join(OUT, '눕힌폰_' + (await m.locator('.seg.past').count()) + '.png') }); await m.locator('.reel-btn.go').click(); }
+    const l = await browser.newContext({ viewport: { width: 740, height: 360 }, serviceWorkers: 'block' }), m = await l.newPage(); await m.goto(base + '/recap.html?preview=1'); await btn(m, '책 펼치기').click(); await m.waitForSelector('#app .reel'); let low = 0;
+    while (await m.locator('#app .reel').count()) { await hold(m); await m.waitForTimeout(1900); const y = await m.locator('#app .reel-btn.go').boundingBox(); if (y.y + y.height > 361) low++; await m.screenshot({ path: path.join(OUT, '눕힌폰_' + (await m.locator('.seg.past').count()) + '.png') }); await m.locator('#app .reel-btn.go').click(); }
     ok(!low, '눕힌 폰에서도 «다음»이 첫 화면에 보인다'); await l.close();
   }
   { // 문장을 다 빼고 나가기, 나눌 문장 선택, 글 목록과 «뒤로», 도움 단추와 띠
@@ -167,7 +167,7 @@ const W = { phone: [360, 740], tablet: [768, 1024], tabletL: [1180, 820], pc: [1
   }
   { // 두 번 누르기
     const { p, be, ctx } = await open('phone', []); be.mode = 'slow'; await toScene(p); await btn(p, '내 책 만들기').dblclick(); await saved(p); await p.getByRole('button', { name: /책 제목/ }).click(); await p.goBack(); await cardReady(p); ok(be.posts.length === 1, '두 번 눌러도, 뒤로 돌아와도 저장은 한 번'); await ctx.close();
-    const b = await open('phone', sample('many')); await btn(b.p, '책 펼치기').dblclick(); await b.p.waitForSelector('.reel'); await b.p.waitForTimeout(600); await b.p.goBack(); ok(await b.p.locator('.book').isVisible(), '표지를 두 번 눌러도 한 쪽만 넘어간다'); await b.ctx.close();
+    const b = await open('phone', sample('many')); await btn(b.p, '책 펼치기').dblclick(); await b.p.waitForSelector('#app .reel'); await b.p.waitForTimeout(600); await b.p.goBack(); ok(await b.p.locator('.book').isVisible(), '표지를 두 번 눌러도 한 쪽만 넘어간다'); await b.ctx.close();
   }
   { // 불러오기 실패 → 다시, 커리큘럼 실패, 로그인 없음, 남의 학번, 미리보기
     const { p, be, ctx } = await open('phone', sample('many'), {}); be.getFail = 2; be.noCur = true; await p.reload(); await btn(p, '다시 불러오기').click({ timeout: 10000 }); await p.waitForSelector('.book'); ok(true, '불러오기 실패 뒤 다시 불러오기(활동 제목을 못 받아도 열림)'); await ctx.close();
