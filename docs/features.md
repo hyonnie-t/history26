@@ -353,3 +353,11 @@ v151: «② 확정한 모둠»의 «↩️ 확정 취소»(백엔드 `groupCance
 큰길은 `cover` → `reel`(`C.reel`이 만든 장들, 저절로 넘어감·멈추기·움직임 줄인 기기에서는 안 넘어감) → `book`(비어 있으면 `C.autoPicks`가 세 문장을 싣고 바로 저장). 나머지 화면(`pick`·`title`·`pair`·`scene`·`changed`·`next`)은 책에서 들렀다 돌아온다. 글이 없으면 `reel` 대신 `scene` 한 가지만 묻는다. 자주 나온 낱말(`C.words`)은 형태소 분석 없이 조사만 떼므로, 엉뚱한 말이 보이면 `NOT_WORDS`에 넣는다. 맨 끝 장은 «재미로 보는 글 유형»(`C.typeOf`, v211): 낱말만 세고 저장하지 않는다. 한 유형으로 몰리면 `TYPES`의 `base`를 고친다. 장 사이는 `turn`이 책장처럼 넘긴다.
 쓰던 글은 `localStorage` `h26_recap_<학번>`. 저장에 성공하거나 «책 덮기»를 하면 지운다. 서버 기록과 다를 때 무엇을 쓸지는 `choose`.
 새 수업 활동은 자동으로 글 목록에 들어온다. 학생 글이 아닌 활동을 만들면 `SKIP_IDS`에, 새 양식 머리말 뒤가 고른 값이면 `DROP_LABELS`에 넣는다.
+
+## 영현쌤 역사 수업 공략집 (v213)
+`guide.html` + `guide.css` + `js/guide-data.js`(칸·양식·스테이지 목록, 교사 탭과 같이 씀) + `js/guide.js`(학생 화면) + `js/15-guide-admin.js`(대시보드 «공략집» 탭). 그림 `images/guide/`, 제목 글꼴 `fonts/tuktakpotato.woff2`(뚝딱감자체).
+- 백엔드 `87_guidebook.gs`(v210, 시트 `수업공략집`): 학생 `guideMine`·`guideSave`(로그인 세션 필수), 공개 `guidebook`(승인 글의 학년·칸·닉네임·내용만), 교사 `guideAdmin`·`guideJudge`.
+- 주소: 포털이 붙이는 `?sid=&name=`이면 쓰기+보기, 없으면 보기만. `#book`(`#book/stage` 등)으로 바로 펼친다. `?preview=1`은 견본 글, 저장 없음.
+- 상태: 기다림 → 실림 / 돌려줌. 학생이 고치면 기다림으로 내려가 공개에서 빠진다. 교사 화면은 판번호(`rev`)를 같이 보내 읽는 사이 바뀐 글은 싣지 않는다.
+- 시즌 = 학년도(3월 시작). 새 학년에는 `STAGES`(수업 목록)를 바꾼다. 3-1~3-4는 쓰기 없음(`GuideData.canWrite`, 백엔드 `classOwnerOf_`).
+- 커리큘럼 활동 id는 `역사수업_공략집`. 점검: `tests/webapp-testing/guide_check.js`.

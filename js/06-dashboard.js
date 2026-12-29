@@ -209,7 +209,7 @@ async function enterDash(token){
 function switchDashTab(tab){
   if(tab === 'culture'){ grSetSub_('culture'); tab = 'groups'; } // v146 — 문화사 팀은 «모둠·팀» 탭 안으로 합침, 옛 이름도 받는다
   if(dashIsLecturer_() && LECTURER_TABS.indexOf(tab) < 0) tab = 'today'; // v195 — ?dash= 주소로 막힌 탭을 열려 해도 오늘 탭으로
-  ['today','records','questions','announce','curriculum','checkin','points','grades','reading','groups','tools','accounts'].forEach(t => { // v191 tools(수업 도구, 정적 카드) // v189 reading(📚 독서) // v134 — today(📅 오늘) 추가, v145 — groups(모둠·팀, v146부터 문화사 팀 포함)
+  ['today','records','questions','announce','curriculum','checkin','points','grades','reading','guide','groups','tools','accounts'].forEach(t => { // v191 tools(수업 도구, 정적 카드) // v189 reading(📚 독서) // v134 — today(📅 오늘) 추가, v145 — groups(모둠·팀, v146부터 문화사 팀 포함)
     $('panel' + t.charAt(0).toUpperCase() + t.slice(1)).style.display = (t === tab) ? 'block' : 'none';
   });
   document.querySelectorAll('.dash-tab').forEach(btn => {
@@ -225,6 +225,7 @@ function switchDashTab(tab){
   if(tab === 'groups' && typeof dashGroupsOpen_ === 'function') dashGroupsOpen_(); // v145 — js/10-dash-groups.js가 수업 모둠·문화사 팀(09)을 고른다
   if(tab === 'today' && typeof dashTodayOpen_ === 'function' && !dashIsLecturer_()) dashTodayOpen_(); // v134 — js/08-dash-today.js. v195 강사는 효니 시간표 앱(할 일·진도)을 안 연다
   if(tab === 'reading' && typeof dashReadingOpen_ === 'function') dashReadingOpen_(); // v189 — 교과 독서(js/13-reading.js), 처음·실패 뒤에만 읽음
+  if(tab === 'guide' && typeof dashGuideOpen_ === 'function') dashGuideOpen_(); // v213 — 역사 수업 공략집 승인(js/15-guide-admin.js)
   if(tab === 'checkin' && (DASH_LOAD.checkin === 'idle' || DASH_LOAD.checkin === 'error')){ DASH_LOAD.checkin = 'loading'; dashInitCheckinForm(); } // v167 — 읽는 중·읽음이면 다시 초기화하지 않는다
   if(typeof tdSyncUrl_ === 'function') tdSyncUrl_(tab); // v135 — 주소를 ?dash=탭으로 (새로고침·시간표 앱 링크가 같은 탭으로)
 }
