@@ -133,8 +133,8 @@ function gdaRender_(){
     + '<label>칸 <select onchange="gdaSet_(\'slot\', this.value)">' + opt('', '모두', f.slot) + GuideData.SLOTS.map(s => opt(s.key, s.name, f.slot)).join('') + '</select></label>'
     + (d.seasons && d.seasons.length > 1 ? '<label>시즌 <select onchange="GDA.pick={};gdaLoad_(this.value)"' + (GDA.busy ? ' disabled' : '') + '>' + d.seasons.map(s => opt(s, s, d.season)).join('') + '</select></label>' : '')
     + '<button type="button" class="btn btn-sm btn-ghost" onclick="gdaLoad_()"' + (GDA.busy ? ' disabled' : '') + '>새로고침</button><a class="btn btn-sm btn-ghost" href="guide.html#book" target="_blank" rel="noopener">공략집 보기</a><a class="btn btn-sm btn-ghost" href="guide.html?preview=1" target="_blank" rel="noopener">학생 화면 미리보기</a></div>'
-    + (list.some(x => x.state !== '승인') ? '<div class="gda-bar"><button type="button" class="btn btn-ghost" onclick="gdaPickAll_()"' + (GDA.busy ? ' disabled' : '') + '>살펴볼 점 없는 새 글 모두 고르기</button><button type="button" class="btn" id="gdaApprove" onclick="gdaApprove_()"></button></div>' : '')
-    + (list.length ? '<div class="gda-list">' + list.map(gdaCard_).join('') + '</div>' : '<p class="empty-hint">여기에 해당하는 글이 없어요.</p>') + '</section>';
+    + (list.length ? '<div class="gda-list">' + list.map(gdaCard_).join('') + '</div>' : '<p class="empty-hint">여기에 해당하는 글이 없어요.</p>')
+    + (list.some(x => x.state !== '승인') ? '<div class="gda-bar"><button type="button" class="btn btn-ghost" onclick="gdaPickAll_()"' + (GDA.busy ? ' disabled' : '') + '>살펴볼 점 없는 새 글 모두 고르기</button><button type="button" class="btn" id="gdaApprove" onclick="gdaApprove_()"></button></div>' : '') + '</section>';
   box.dataset.ask = GDA.ask;
   if(keep !== null && askOf === GDA.ask && $('gdaReason')) $('gdaReason').value = keep; // 다시 그려도 쓰던 이유를 지우지 않는다
   gdaBar_();

@@ -104,7 +104,8 @@ const SIZES = { w320: [320, 640], phone: [375, 740], tablet: [768, 1024], tablet
   ok(await t.locator('.gda-card').count() === 4, '교사 화면에 기다리는 글 4개');
   ok(await t.locator('.gda-warn').count() === 1 && await t.locator('.gda-card img').count() === 0, '친구 이름은 살펴볼 점으로, 태그는 글자로');
   await btn(t, '살펴볼 점 없는 새 글 모두 고르기').click(); ok(await btn(t, '고른 3개 싣기').count() === 1, '살펴볼 점 있는 글은 한꺼번에 안 골라짐');
-  await shot(t, '05_승인_PC', true);
+  ok(await t.evaluate(() => { const b = document.getElementById('gdaApprove').getBoundingClientRect(), e = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return b.bottom <= innerHeight && e && e.id === 'gdaApprove'; }), '스크롤하지 않아도 싣기 단추가 보이고 안 가려짐');
+  await shot(t, '05_승인_PC');
   // 읽는 사이 학생이 고친 글
   be.POST({ action: 'guideSave', studentId: B.sid, studentName: B.name, session: B.token, nick: '지도수집가', items: [{ slot: 'intro', data: { game: '새로 고친 말', who: '아무나' } }] });
   await btn(t, '고른 3개 싣기').click(); await t.waitForFunction(() => !GDA.busy && Object.keys(GDA.pick).length === 0 && document.querySelectorAll('.gda-card').length === 2);
