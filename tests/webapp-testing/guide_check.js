@@ -20,7 +20,7 @@ const guideRows = () => (be.sheets['수업공략집'] ? be.sheets['수업공략�
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.webp': 'image/webp', '.png': 'image/png', '.woff2': 'font/woff2' };
 const server = http.createServer((q, r) => { const f = path.join(ROOT, decodeURIComponent(q.url.split('?')[0])); if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' }); r.end(fs.readFileSync(f)); });
 let bad = 0; const ok = (c, m) => { if (!c) bad++; console.log((c ? 'ok  ' : 'FAIL') + ' ' + m); };
-const SIZES = { w320: [320, 640], phone: [375, 740], tablet: [768, 1024], tabletL: [1180, 820], pc: [1280, 900] };
+const SIZES = { w320: [320, 640], phone: [375, 740], tablet: [768, 1024], tabletS: [1024, 768], tabletL: [1180, 820], pc: [1280, 900] };
 
 (async () => {
   await new Promise(r => server.listen(0, '127.0.0.1', r));
@@ -141,7 +141,19 @@ const SIZES = { w320: [320, 640], phone: [375, 740], tablet: [768, 1024], tablet
     if (z === 'phone') { await btn(w, '2학년 세계사').click(); ok(/이 쪽은 아직 비어 있어요/.test(await text(w)), '학년 거르기'); }
     await w.context().close();
   }
-  net.mode = 'html'; const f = await open('phone', null, 'guide.html#book'); await f.waitForSelector('text=다시 불러오기', { timeout: 15000 }); net.mode = 'ok'; await btn(f, '다시 불러오기').click(); await f.waitForSelector('.card'); ok(true, '못 불러오면 다시 불러오기로 살아남');
+  /* v214 월드맵·펼치기·제목 글꼴 */
+  const m = await open('tabletL', null, 'guide.html?preview=1#book');
+  ok(await m.locator('.pin').count() === 6 && await m.evaluate(() => [...document.querySelectorAll('.pin')].every(a => { const b = a.getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight && document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2).closest('.pin') === a; })), '월드맵 이름표 여섯 개가 화면 안에서 눌림');
+  await m.locator('.pin').nth(2).click(); await m.waitForSelector('.stage-g'); ok(await m.evaluate(() => location.hash) === '#book/stage' && /스테이지 공략/.test(await m.locator('.toc [aria-current]').innerText()), '이름표를 누르면 그 장소로');
+  ok(!await m.locator('.more .card').first().isVisible(), '두 번째 공략은 접혀 있음'); await m.locator('.more summary').first().click(); ok(await m.locator('.more .card').first().isVisible(), '누르면 공략 전체가 펼쳐짐');
+  ok(await m.locator('.stage-g h3.t').count() === 2, '목록에 있는 스테이지 이름만 제목 글꼴'); await btn(m, '← 지도로').click(); await m.waitForSelector('.world'); await m.context().close();
+  const h = await open('tabletL', A, url(A)); await h.waitForTimeout(900);
+  ok(await h.evaluate(() => document.documentElement.scrollHeight <= innerHeight), '로그인한 표지가 한 화면에 꼭 맞음(도움 단추 빈칸 없음)');
+  await h.keyboard.press('Tab'); ok(await h.evaluate(() => { const e = document.activeElement; return e.matches('.btn.main:focus-visible') && getComputedStyle(e).outlineColor === 'rgb(255, 255, 255)'; }), '어두운 표지에서 초점 테두리가 보임');
+  await h.goto(base + '/guide.html?preview=1#book');
+  for (const z of [[1536, 650], [1366, 600], [1920, 900]]) { await h.setViewportSize({ width: z[0], height: z[1] }); await h.waitForTimeout(300); ok(await h.evaluate(() => [...document.querySelectorAll('.pin')].every(a => { const b = a.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight; })), '납작한 창에서도 이름표 여섯 개 ' + z); }
+  await h.context().close();
+  net.mode = 'html'; const f = await open('phone', null, 'guide.html#book'); await f.waitForSelector('text=다시 불러오기', { timeout: 15000 }); net.mode = 'ok'; await btn(f, '다시 불러오기').click(); await f.waitForFunction(() => /장소마다 공략을 남겼어요/.test(document.querySelector('.wh').textContent)); await f.locator('.chapters a').first().click(); await f.waitForSelector('.card'); ok(true, '못 불러오면 다시 불러오기로 살아남');
 
   /* 6. 앞반·미리보기·로그아웃 */
   const c = await open('phone', C, url(C)); ok(await c.getByRole('button', { name: '공략 쓰기' }).count() === 0, '앞반에는 쓰기 단추가 없음');
