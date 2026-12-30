@@ -27,6 +27,7 @@ function backend() {
     await ctx.route(HOST + '**', r => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: fs.readFileSync(path.join(ROOT, 'survey.html')) }));
     await ctx.route('https://script.google.com/**', async r => {
       const rq = r.request(); be.reqs.push({ url: rq.url(), method: rq.method(), type: rq.resourceType(), head: await rq.allHeaders(), body: rq.postData() });
+      if (/"past"/.test(rq.postData() || '')) { if (be.pastFail > 0) { be.pastFail--; return r.abort(); } if (be.pastSlow) await new Promise(z => setTimeout(z, be.pastSlow)); }
       const isSubmit = /"submit"/.test(rq.postData() || '');
       if (isSubmit && be.fail > 0) { be.fail--; if (be.saveThenFail) be.call(rq.postData()); return r.abort(); }
       if (be.html) return r.fulfill({ status: 200, contentType: 'text/html', headers: { 'access-control-allow-origin': '*' }, body: '<html>붐빔</html>' });
@@ -78,6 +79,9 @@ function backend() {
     be.html = true; await next(p); await p.waitForTimeout(2500); ok(await p.locator('#err', { hasText: '전송이 안 됐어요' }).count() === 1, '구글이 오류 화면을 줘도 안내');
     be.html = false; await p.reload(); ok(await p.evaluate(() => JSON.parse(sessionStorage.getItem('history-survey-2026-2')).why) === '=재미있어서', '새로고침해도 답 남음');
   }
+  const toGoal = async (p, id, gap) => { await next(p); await p.fill('#sid', id); await p.fill('#nm', '시험나'); await next(p); await p.waitForTimeout(gap); await num(p, 'understand', 4); await num(p, 'interest', 5); await num(p, 'join', 3); await next(p); await p.locator('label.opt:has(input[name=good])').first().click(); await p.locator('label.opt:has(input[name=bad])').last().click(); await num(p, 'device', 4); await next(p); };
+  { const { p } = await open('?s=' + DEP, [360, 740], { pastFail: 2 }); await toGoal(p, '30802', 2500); await p.locator('a.padlet').waitFor({ timeout: 5000 }); ok(true, '지난 기록을 못 불러왔으면 4단계에서 다시 불러 패들렛 단추가 보임'); }
+  { const { p } = await open('?s=' + DEP, [360, 740], { pastSlow: 4000 }); await toGoal(p, '30802', 0); await p.locator('#goal').click(); await p.keyboard.type('쓰는 중'); await p.waitForTimeout(4500); await p.keyboard.type('이다'); ok(await p.inputValue('#goal') === '쓰는 중이다', '늦게 온 응답이 입력을 끊지 않음'); }
   { const { p, be } = await open(''); ok(await p.getByText('포털에서 다시 열어 주세요').isVisible() && !(await p.locator('[data-go]').count()), '주소가 잘리면 시작을 막음'); ok(!be.reqs.length, '아무것도 안 보냄'); }
   { const { p } = await open('?s=https://evil.example/x'); ok(await p.getByText('포털에서 다시 열어 주세요').isVisible(), '배포 ID 꼴이 아니면 막음'); }
   { const { p, be } = await open('?preview=1'); ok(await p.locator('#preview').isVisible(), '미리보기 띠'); await fill(p, '30801', '시험가'); await next(p); await p.getByText('미리보기 끝').waitFor(); ok(!be.reqs.length, '미리보기는 안 보냄'); }

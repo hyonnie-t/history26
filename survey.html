@@ -165,6 +165,7 @@ var LESSONS = {
   ]
 };
 var OTHER = '그 밖의 수업', MAX_PICK = 3;
+var pastFail = false; // 지난 기록을 못 불러왔으면 4단계로 갈 때 한 번 더 부른다
 var step = 0, sending = false, sent = false, first = true;
 var A = {studentId:'', name:'', understand:'', interest:'', join:'', good:[], bad:[], device:'', goal:'', near:'', pick:[], other:'', memory:'', why:'', last:'', auto:'', first:null, board:'', autoFor:''};
 try { var s = sessionStorage.getItem(KEY); if (s) A = Object.assign(A, JSON.parse(s)); } catch (e) {}
@@ -190,14 +191,16 @@ function chip(x){ var n = name_(x); return '<label class="chip"><input type="che
 function only204(){ return A.studentId.slice(0,3) === '204'; }
 /* 시트에 모아 둔 8월 목표 글과 1학기 설문 숫자를 학번과 이름으로 찾아온다. 못 찾거나 늦으면 목표는 직접 쓰고, 1학기 숫자는 안 보인다 */
 function loadPast(){
-  var who = A.studentId+'|'+A.name; if (A.autoFor === who) return;
-  if (A.autoFor) { A.goal = ''; A.near = ''; A.pick = []; A.other = ''; A.memory = ''; }
+  var who = A.studentId+'|'+A.name; if (A.autoFor === who && !pastFail) return;
+  pastFail = false;
+  if (A.autoFor && A.autoFor !== who) { A.goal = ''; A.near = ''; A.pick = []; A.other = ''; A.memory = ''; }
   A.auto = ''; A.first = null; A.board = ''; A.autoFor = who; save();
   function got(d){ if (!d || A.autoFor !== who) return;
+    if (document.activeElement && document.activeElement.id === 'goal') { A.first = d.first || null; save(); return; } // 이미 목표를 쓰는 중이면 화면을 다시 그려 끊지 않는다
     if (d.goal && !A.goal) { A.auto = d.goal; A.goal = d.goal; }
     A.first = d.first || null; A.board = /^https:\/\/padlet\.com\//.test(d.board || '') ? d.board : ''; save(); if (step===4 && !sent) render(); }
   if (!LIVE) { got({goal: ['202','203'].indexOf(A.studentId.slice(0,3)) < 0 ? '(예시) 역사의 큰 흐름을 이해하고 싶다.' : '', first: only204() ? null : [4,3,4]}); return; }
-  if (API) { post({action:'past', studentId:A.studentId, name:A.name}, 2).then(function(d){ got(d.past); }, function(){}); return; }
+  if (API) { post({action:'past', studentId:A.studentId, name:A.name}, 2).then(function(d){ got(d.past); }, function(){ pastFail = true; }); return; }
   google.script.run.withSuccessHandler(got).withFailureHandler(function(){}).getPast(A.studentId, A.name);
 }
 /* 1학기 숫자는 2학기 숫자를 다 고른 뒤(4단계)에만 보여 준다: 먼저 보면 답이 끌려간다 */
@@ -286,7 +289,7 @@ $('app').addEventListener('click', function(ev){
   collect();
   if (g === 'back') { step = Math.max(0, step-1); render(); return; }
   var p = problem(); if (p) { showErr(p); return; }
-  if (step === 1) loadPast();
+  if (step === 1 || step === 3) loadPast();
   if (step < LAST) { step++; render(); } else send();
 });
 $('app').addEventListener('input', collect); // 쓰는 대로 남겨 새로고침해도 지워지지 않게
