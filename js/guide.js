@@ -1,6 +1,6 @@
 /* ══════════════ 영현쌤 역사 수업 공략집 — 학생 화면 (v213, 모양은 v214 «문 너머 월드맵», 2026-12-30) ══════════════
  * 모양: 문 표지(gate) → 월드맵(mapView, #book) → 장소 그림이 왼쪽에 붙은 속지(book_).
- * 쓰기: 표지 → 닉네임·2칸 고르기 → 칸마다 양식(오른쪽에 실제 쪽 모양) → 내기 → 상태 보기·고치기·하나 더.  보기: 승인된 글만(학년·닉네임만).
+ * 쓰기: 표지 → 닉네임·칸 고르기(처음엔 2칸 이상, v215) → 칸마다 양식(오른쪽에 실제 쪽 모양) → 내기 → 상태 보기·고치기·더 쓰기.  보기: 승인된 글만(학년·닉네임만).
  * 백엔드 history26_backend 87_guidebook.gs: guideMine·guideSave(로그인 세션), guidebook(공개). 글은 승인 전까지 본인과 교사만 본다.
  * 면제: 패들렛 — 승인 뒤 이 페이지에 실리는 글이라 복사해 올릴 곳이 없다. FocusGuard — AI 의심용이라 후배에게 남기는 글에는 맞지 않는다(recap.js와 같은 이유). */
 (function () {
@@ -59,8 +59,9 @@
   }
   const saved = k => mine.find(x => x.slot === k);
   const hasDraft = k => !!D.data[k] && D.data[k].base === (saved(k) ? saved(k).updatedAt : '') && Object.values(D.data[k].v).some(x => String(x || '').trim());
-  /* 쓰기 화면을 열어도 되는 상태인가 — 처음엔 두 칸, 그 뒤엔 한 칸. 닉네임 칸은 고르기 화면에 있다(이미 낸 글을 고칠 때만 쓰기 화면에) */
-  const ready = () => D.picks.length >= (mine.length ? 1 : 2) && (PREVIEW || (D.picks.length === 1 && !!saved(D.picks[0])) || !G.nickError(D.nick, name));
+  /* 쓰기 화면을 열어도 되는 상태인가 — 처음엔 두 칸 이상, 그 뒤엔 한 칸 이상. 닉네임 칸은 고르기 화면에 있다(이미 낸 글을 고칠 때만 쓰기 화면에) */
+  const need_ = () => mine.length ? 1 : 2;
+  const ready = () => D.picks.length >= need_() && (PREVIEW || (D.picks.length === 1 && !!saved(D.picks[0])) || !G.nickError(D.nick, name));
   /* 이 칸에 쓰던 글. 다른 기기에서 그사이 다시 냈으면(base가 다름) 옛 초안은 버리고 낸 글을 연다 */
   function dataOf(k) {
     const s = saved(k), base = s ? s.updatedAt : '', d = D.data[k];
@@ -99,7 +100,7 @@
     if (PREVIEW || mine.length < 2) return;
     const key = 'h26_guide_todo_' + sid + '_' + season;
     try { if (now) localStorage.setItem(key, '1'); else if (!localStorage.getItem(key)) return; } catch (e) { if (!now) return; }
-    postWithRetry({ studentId: sid, studentName: name, gameName: G.ID, choiceSummary: '공략 2칸을 남겼어요', reflection: '', clientId: 'guide-' + season + '-' + sid })
+    postWithRetry({ studentId: sid, studentName: name, gameName: G.ID, choiceSummary: '공략 ' + mine.length + '칸을 남겼어요', reflection: '', clientId: 'guide-' + season + '-' + sid })
       .then(r => { if (r.result === 'success') try { localStorage.removeItem(key); } catch (e) { /* 무시 */ } }).catch(() => {});
   }
   async function loadMine() {
@@ -188,7 +189,7 @@
     const n = mine.length, back = mine.some(x => x.state === '돌려줌');
     const words = !WRITER ? (/^30[1-4]/.test(sid) ? '여기는 먼저 플레이한 선배들의 공략을 모아 둔 곳이에요. 펼쳐서 읽어 보세요.' : '한 해를 끝까지 플레이한 선배들이 다음 플레이어에게 남기는 책이에요. 펼쳐서 읽어 보세요.')
       : back ? '돌려준 공략이 있어요. 조금만 고치면 실을 수 있어요.'
-        : n ? '공략을 남겨 줘서 고마워요. 고치거나 하나 더 쓸 수도 있어요.' : '한 해 동안 역사 수업을 끝까지 플레이했네요! 내년에 처음 시작할 후배에게 공략을 남겨 주세요.';
+        : n ? '공략을 남겨 줘서 고마워요. 고치거나 더 쓸 수도 있어요.' : '한 해 동안 역사 수업을 끝까지 플레이했네요! 내년에 처음 시작할 후배에게 공략을 남겨 주세요.';
     paint(gate(words, writeBtn(), btn(WRITER ? 'line' : 'main', '공략집 펼치기', () => go('book')), WRITER && portal()));
   }
   const writeBtn = cls => WRITER && (mine.length ? btn('main ' + (cls || ''), '내 공략 보기', () => go('done')) : btn('main ' + (cls || ''), D.picks.length ? '쓰던 공략 이어 쓰기' : '공략 쓰기', () => go(ready() ? 'write' : 'pick')));
@@ -215,34 +216,32 @@
 
   /* ── 닉네임·칸 고르기 ── */
   function pickView() {
-    const first = !mine.length, need = first ? 2 : 1;
-    let picks = D.picks.filter(k => first || !saved(k)).slice(0, need);
+    const first = !mine.length, need = need_();
+    let picks = D.picks.filter(k => first || !saved(k));
     const nick = el('input', { type: 'text', id: 'nick', maxlength: G.NICK_MAX, value: D.nick, autocomplete: 'off', 'aria-describedby': 'nickHelp nickErr', oninput: e => { D.nick = e.target.value; draftWrite(); $('nickErr').textContent = ''; } });
     const next = btn('main', '', () => {
       const e = PREVIEW ? '' : G.nickError(D.nick, name);
       if (e) { $('nickErr').textContent = e; nick.focus(); return; }
       if (PREVIEW && picks.length < need) picks = G.SLOTS.map(s => s.key).filter(k => first || !saved(k)).slice(0, need);
-      if (picks.length < need) return toast(need + '칸을 골라 주세요.');
+      if (picks.length < need) return toast(need + '칸 이상 골라 주세요.');
       D.picks = picks.slice(); D.at = 0; sendErr = ''; draftWrite(); go('write');
     });
     const cards = G.SLOTS.map((s, i) => {
       const has = !!saved(s.key);
       const b = el('button', { type: 'button', class: 'slot', disabled: has, onclick: () => {
         if (picks.includes(s.key)) picks = picks.filter(k => k !== s.key);
-        else if (need === 1) picks = [s.key];
-        else if (picks.length < need) picks.push(s.key);
-        else return toast('두 칸을 다 골랐어요. 바꾸려면 고른 칸을 한 번 더 눌러 주세요.');
+        else picks.push(s.key);
         D.picks = picks.slice(); D.at = 0; draftWrite(); sync();
       } }, el('span', { class: 'slot-no', style: at_(s.key) }, el('i', {}, String(i + 1))), el('span', { class: 'slot-t' }, el('b', {}, s.name), el('span', {}, has ? '이미 썼어요. «내 공략 보기»에서 고칠 수 있어요.' : hasDraft(s.key) ? '쓰던 글이 있어요.' : s.desc)), el('span', { class: 'slot-ck', 'aria-hidden': 'true' }));
       b.dataset.k = s.key; return b;
     });
     function sync() {
       cards.forEach(b => b.setAttribute('aria-pressed', String(picks.includes(b.dataset.k))));
-      next.textContent = picks.length >= need || PREVIEW ? '고른 칸 쓰러 가기' : (need - picks.length) + '칸 더 골라 주세요';
+      next.textContent = picks.length >= need ? '고른 ' + picks.length + '칸 쓰러 가기' : PREVIEW ? '고른 칸 쓰러 가기' : (need - picks.length) + '칸 더 골라 주세요';
     }
     sync();
     paint(book_('intro', btn('back', '← 표지', () => go('home')), null,
-      open_('', '', first ? '공략을 쓸 두 칸을 골라요' : '하나 더 쓸 칸을 골라요'),
+      open_('', '', first ? '두 칸 이상 골라요' : '더 쓸 칸을 골라요'),
       el('div', { class: 'nick' }, el('label', { for: 'nick' }, '닉네임'), nick, el('p', { class: 'help', id: 'nickHelp' }, '후배에게는 닉네임과 학년만 보여요. 내 이름, 친구 이름, 학번은 쓰지 말아 주세요.'), el('p', { class: 'err', id: 'nickErr', role: 'alert' })),
       el('div', { class: 'slots' }, cards),
       el('div', { class: 'acts stick' }, next)));
@@ -289,12 +288,14 @@
     }
     const act = btn('main', last ? (old ? '고친 공략 내기' : '공략 내기') : '다음 칸 쓰기', () => {
       if (!check()) return;
-      if (!last) { D.at++; draftWrite(); return writeView(); }
-      send(act);
+      if (!last) { D.at++; sendErr = ''; draftWrite(); return writeView(); }
+      send(act, D.picks);
     });
+    /* 많이 골랐는데 시간이 모자란 학생: 낼 만큼 썼으면 지금 칸까지만 낸다. 남은 칸에 쓰던 글은 이 기기에 남는다 */
+    const part = !last && D.at + 1 >= need_() && btn('line', '여기까지만 내기', () => { if (check()) send(part, D.picks.slice(0, D.at + 1)); });
     redraw();
     paint(book_(k, btn('back', old ? '← 내 공략' : '← 칸 고르기', () => go(old ? 'done' : 'pick')), toc(k),
-      open_(noOf(k), D.picks.length > 1 ? '고른 칸 ' + D.picks.length + '개 중 ' + ['첫', '두'][D.at] + ' 번째 쓰기' : old ? '낸 공략 고치기' : '하나 더 쓰기', s.name, null, true),
+      open_(noOf(k), D.picks.length > 1 ? '고른 칸 ' + D.picks.length + '개 중 ' + ['첫', '두', '세', '네', '다섯', '여섯'][D.at] + ' 번째 쓰기' : old ? '낸 공략 고치기' : '공략 더 쓰기', s.name, null, true),
       el('div', { class: 'write' }, say(s.say),
       el('div', { class: 'w-left' },
         old && old.state === '돌려줌' && el('p', { class: 'back-note' }, el('b', {}, '영현쌤이 남긴 말'), old.reason || '조금만 더 자세히 써 주세요.'),
@@ -302,14 +303,14 @@
         nick, s.fields.map(field),
         el('p', { class: 'help' }, '친구 이름이나 학번은 쓰지 않아요.'),
         el('p', { class: 'err', id: 'sendErr', role: 'alert' }, sendErr),
-        el('div', { class: 'acts' }, D.at > 0 && btn('line', '앞 칸으로', () => { D.at--; draftWrite(); writeView(); }), act)),
+        el('div', { class: 'acts' }, D.at > 0 && btn('line', '앞 칸으로', () => { D.at--; draftWrite(); writeView(); }), part, act)),
       el('aside', { class: 'show', 'aria-label': '공략집에 실릴 모습' }, el('p', { class: 'show-t' }, '공략집에는 이렇게 실려요'), show))));
     tocCenter();
     if (sendErr) $('sendErr').scrollIntoView({ block: 'center' });
   }
-  async function send(b) {
+  async function send(b, list) {
     if (busy) return;
-    const picks = D.picks.slice(), nick = D.nick.trim();
+    const picks = list.slice(), nick = D.nick.trim();
     if (PREVIEW) {
       mine = mine.filter(x => !picks.includes(x.slot)).concat(picks.map(k => ({ slot: k, nick: nick || '닉네임', data: Object.assign({}, dataOf(k)), state: '대기', reason: '', updatedAt: String(Date.now()) })));
       D = blank(); return go('done');
@@ -344,7 +345,7 @@
           card(x.slot, x.data, x.nick, sid.charAt(0)),
           btn(x.state === '돌려줌' ? 'main' : 'line', '고치기', () => { D.nick = x.nick; D.picks = [x.slot]; D.at = 0; sendErr = ''; draftWrite(); go('write'); }, { 'aria-label': G.by[x.slot].name + ' 고치기' }));
       })),
-      el('div', { class: 'acts' }, left > 0 && btn('line', '하나 더 쓰기', () => { D.picks = []; go('pick'); }), btn('line', '공략집 펼치기', () => go('book')), portal())));
+      el('div', { class: 'acts' }, left > 0 && btn('line', '공략 더 쓰기', () => { D.picks = []; go('pick'); }), btn('line', '공략집 펼치기', () => go('book')), portal())));
   }
 
   /* ── 공략집 보기 ── */
