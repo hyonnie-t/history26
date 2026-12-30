@@ -64,10 +64,10 @@ const SIZES = { w320: [320, 640], phone: [375, 740], tablet: [768, 1024], tablet
   await btn(p, '공략 쓰기').click(); await p.waitForSelector('.slots');
   await flat(p, '고르기 폰');
   await p.fill('#nick', '나다짱'); await p.locator('.slot').nth(2).click(); await p.locator('.slot').nth(4).click();
-  await p.locator('.slot').nth(0).click(); ok(await p.locator('.slot[aria-pressed=true]').count() === 2, '세 번째 칸은 안 골라짐');
+  ok(await btn(p, '고른 2칸 쓰러 가기').count() === 1, '두 칸이면 쓰러 갈 수 있음'); await p.locator('.slot').nth(0).click(); ok(await btn(p, '고른 3칸 쓰러 가기').count() === 1, '세 번째 칸도 골라짐(v215)'); await p.locator('.slot').nth(0).click();
   await shot(p, '02_고르기_폰', true);
-  await btn(p, '고른 칸 쓰러 가기').click(); ok(/내 이름/.test(await p.locator('#nickErr').innerText()), '닉네임에 이름이 있으면 막음');
-  await p.fill('#nick', '새벽두시'); await btn(p, '고른 칸 쓰러 가기').click();
+  await btn(p, '고른 2칸 쓰러 가기').click(); ok(/내 이름/.test(await p.locator('#nickErr').innerText()), '닉네임에 이름이 있으면 막음');
+  await p.fill('#nick', '새벽두시'); await btn(p, '고른 2칸 쓰러 가기').click();
   await btn(p, '다음 칸 쓰기').click(); ok(await p.locator('.err:not(:empty)').count() === 5, '빈칸 다섯 곳을 알려 줌');
   await p.selectOption('#stagePick', '임진왜란 일기'); await p.locator('.star-in label').nth(3).click();
   await p.fill('#f-clear', '그 시대 사람이 되어 하루를 일기로 쓰기'); await p.fill('#f-how', '먼저 누구로 쓸지 정하고 자료에서 날짜를 찾아요.'); await p.fill('#f-miss', '기분만 쓰고 사건을 빼먹기 쉬워요.');
@@ -129,7 +129,7 @@ const SIZES = { w320: [320, 640], phone: [375, 740], tablet: [768, 1024], tablet
   ok(guideRows().filter(r => String(r[2]) === B.sid && r[8] === '대기').length === 2, '고쳐 내면 다시 기다림');
   const adm = be.GET({ mode: 'guideAdmin', token: T }).entries.filter(x => x.state === '대기');
   be.POST({ action: 'guideJudge', token: T, items: adm.map(x => ({ id: x.id, rev: x.rev, state: '승인' })) });
-  await btn(s, '하나 더 쓰기').click(); await s.waitForSelector('.slots'); ok(await s.locator('.slot:disabled').count() === 2, '이미 쓴 칸은 못 고름');
+  await btn(s, '공략 더 쓰기').click(); await s.waitForSelector('.slots'); ok(await s.locator('.slot:disabled').count() === 2, '이미 쓴 칸은 못 고름');
 
   /* 5. 보기 — 다섯 크기, 새는 것 없음 */
   be.cacheStore.guidebook_v1 && delete be.cacheStore.guidebook_v1;
@@ -161,7 +161,7 @@ const SIZES = { w320: [320, 640], phone: [375, 740], tablet: [768, 1024], tablet
   for (const z of Object.keys(SIZES)) {
     const w = await open(z, null, 'guide.html?preview=1'); await shot(w, '10_미리_표지_' + z); await flat(w, '미리보기 표지 ' + z);
     await btn(w, '공략 쓰기').click(); await w.waitForSelector('.slots'); await flat(w, '미리보기 고르기 ' + z); await shot(w, '11_미리_고르기_' + z, true);
-    await w.locator('.slot').nth(1).click(); await w.locator('.slot').nth(2).click(); await btn(w, '고른 칸 쓰러 가기').click(); await w.waitForSelector('.write'); await flat(w, '미리보기 쓰기 ' + z); await shot(w, '12_미리_쓰기_' + z);
+    await w.locator('.slot').nth(1).click(); await w.locator('.slot').nth(2).click(); await btn(w, '고른 2칸 쓰러 가기').click(); await w.waitForSelector('.write'); await flat(w, '미리보기 쓰기 ' + z); await shot(w, '12_미리_쓰기_' + z);
     await btn(w, '다음 칸 쓰기').click(); await w.waitForTimeout(150); await shot(w, '13_미리_쓰기2_' + z, true); await flat(w, '미리보기 쓰기2 ' + z); await btn(w, '공략 내기').click(); await w.waitForFunction(() => location.hash === '#done');
     for (const k of ['intro', 'npc', 'stage', 'item', 'over', 'next']) { await w.goto(base + '/guide.html?preview=1#book/' + k); await w.waitForTimeout(350); await flat(w, '견본 ' + k + ' ' + z); if (z !== 'w320') await shot(w, '14_견본_' + k + '_' + z); }
     ok(!w.errs.length, '미리보기 오류 없음 ' + z + w.errs.join('|')); await w.context().close();
@@ -176,15 +176,15 @@ const SIZES = { w320: [320, 640], phone: [375, 740], tablet: [768, 1024], tablet
   const E = student('30672', '사아자'); let e = await open('phone', E, url(E));
   await btn(e, '공략 쓰기').click(); await e.waitForSelector('.slots'); await e.locator('.slot').nth(5).click(); await btn(e, '← 표지').click(); await e.waitForSelector('.cover');
   await btn(e, '쓰던 공략 이어 쓰기').click(); await e.waitForSelector('.slots'); ok(true, '한 칸만 고르면 쓰기가 아니라 고르기로');
-  await e.locator('.slot').nth(0).click(); await e.fill('#nick', '3-5'); await btn(e, '고른 칸 쓰러 가기').click(); await e.waitForSelector('.write');
+  await e.locator('.slot').nth(0).click(); await e.fill('#nick', '3-5'); await btn(e, '고른 2칸 쓰러 가기').click(); await e.waitForSelector('.write');
   await e.fill('#f-msg', '힘내요 후배님'); await btn(e, '다음 칸 쓰기').click(); await e.fill('#f-game', '추리'); await e.fill('#f-who', '누구나 좋아요');
   net.mode = 'slow'; await btn(e, '공략 내기').click(); await e.waitForTimeout(200);
   ok(await e.locator('#app button:enabled').count() === 0, '내는 동안 모든 단추가 잠김'); await e.waitForSelector('.mine', { timeout: 10000 }); net.mode = 'ok';
   ok(guideRows().filter(r => String(r[2]) === E.sid).every(r => r[6] === "'3-5"), '숫자 모양 닉네임도 글자로 저장');
-  await btn(e, '하나 더 쓰기').click(); await e.waitForSelector('.slots'); await e.locator('.slot').nth(3).click(); await btn(e, '고른 칸 쓰러 가기').click(); await e.waitForSelector('.write'); await e.fill('#f-name', '공책 한 권');
+  await btn(e, '공략 더 쓰기').click(); await e.waitForSelector('.slots'); await e.locator('.slot').nth(3).click(); await btn(e, '고른 1칸 쓰러 가기').click(); await e.waitForSelector('.write'); await e.fill('#f-name', '공책 한 권');
   await e.goto(base + '/' + url(E) + '#done'); await e.reload(); await e.waitForSelector('.mine'); await e.getByRole('button', { name: '게임 소개 고치기' }).click(); await e.waitForSelector('.write'); await e.fill('#f-game', '탐험'); await btn(e, '고친 공략 내기').click(); await e.waitForSelector('.mine');
-  await btn(e, '하나 더 쓰기').click(); await e.waitForSelector('.slots'); ok(/쓰던 글이 있어요/.test(await text(e)), '쓰던 다른 칸 표시');
-  await e.locator('.slot').nth(3).click(); await btn(e, '고른 칸 쓰러 가기').click(); await e.waitForSelector('.write'); ok(await e.inputValue('#f-name') === '공책 한 권', '다른 글을 고쳐 내도 쓰던 칸이 남음');
+  await btn(e, '공략 더 쓰기').click(); await e.waitForSelector('.slots'); ok(/쓰던 글이 있어요/.test(await text(e)), '쓰던 다른 칸 표시');
+  await e.locator('.slot').nth(3).click(); await btn(e, '고른 1칸 쓰러 가기').click(); await e.waitForSelector('.write'); ok(await e.inputValue('#f-name') === '공책 한 권', '다른 글을 고쳐 내도 쓰던 칸이 남음');
   const e2 = await e.context().newPage(); await e2.goto(base + '/index.html'); await e2.evaluate(() => localStorage.removeItem('h26_auth')); await e.waitForTimeout(1200);
   ok(await e.locator('#f-name').count() === 0, '다른 탭에서 로그아웃하면 쓰던 화면이 사라짐'); await e2.close();
   const e3 = await open('phone', E, url(E)); const doneRows = () => Object.values(be.sheets).flatMap(x => x.rows).filter(r => r.includes('역사수업_공략집') && r.map(String).includes(E.sid)).length;
@@ -195,6 +195,30 @@ const SIZES = { w320: [320, 640], phone: [375, 740], tablet: [768, 1024], tablet
   const t2 = await open('pc', null, 'index.html'); await t2.evaluate(tok => { TOKEN = tok; TEACHER_NAME = '효니'; setView_('dash'); GDA.f.state = ''; switchDashTab('guide'); }, T); await t2.waitForSelector('.gda-card');
   await btn(t2, '살펴볼 점 없는 새 글 모두 고르기').click(); ok(await btn(t2, '고른 1개 싣기').count() === 1, '돌려보낸 글은 한꺼번에 안 골라짐');
   net.mode = 'slow'; await btn(t2, '고른 1개 싣기').click(); await t2.evaluate(() => gdaLoad_()); await t2.waitForTimeout(2600); net.mode = 'ok'; ok(await t2.evaluate(() => GDA.busy === false), '싣는 중 새로고침해도 단추가 안 굳음');
+
+  /* 8. 두 칸 이상 고르기(v215, 2026-12-30) */
+  const H = student('30873', '차카타'), rowsH = () => guideRows().filter(r => String(r[2]) === H.sid);
+  const fillAll = async w => { if (await w.locator('#stagePick').count()) { await w.selectOption('#stagePick', { index: 1 }); await w.locator('.star-in label').nth(2).click(); } for (const x of await w.locator('.write textarea:visible,.write input[type=text]:visible').all()) if (!await x.inputValue()) await x.fill('천천히 읽어 보기'); };
+  let g = await open('phone', H, url(H)); await btn(g, '공략 쓰기').click(); await g.waitForSelector('.slots'); await g.fill('#nick', '느린거북');
+  await g.locator('.slot').nth(0).click(); await btn(g, '1칸 더 골라 주세요').click(); ok(await g.locator('.slots').count() === 1, '한 칸만으로는 못 넘어감');
+  for (const i of [1, 2, 4]) await g.locator('.slot').nth(i).click();
+  await flat(g, '네 칸 고르기 폰'); await shot(g, '15_네칸고르기_폰', true); await btn(g, '고른 4칸 쓰러 가기').click(); await g.waitForSelector('.write');
+  ok(/고른 칸 4개 중 첫 번째/.test(await text(g)) && await btn(g, '여기까지만 내기').count() === 0, '첫 칸에서는 여기까지만 내기가 없음');
+  await fillAll(g); await btn(g, '다음 칸 쓰기').click();
+  await btn(g, '여기까지만 내기').click(); ok(await g.locator('.err:not(:empty)').count() > 0 && rowsH().length === 0, '빈칸이 있으면 여기까지만 내기도 안 나감');
+  await fillAll(g); await btn(g, '다음 칸 쓰기').click(); ok(/세 번째/.test(await text(g)), '세 번째 칸'); await g.fill('#f-how', '아직 쓰는 중이에요'); await btn(g, '앞 칸으로').click();
+  await flat(g, '여기까지만 내기 폰'); await shot(g, '16_여기까지만내기_폰', true);
+  net.mode = 'html'; await btn(g, '여기까지만 내기').click(); await g.waitForSelector('#sendErr:not(:empty)', { timeout: 20000 }); net.mode = 'ok'; ok(/4개 중 두 번째/.test(await text(g)) && rowsH().length === 0, '실패해도 고른 네 칸이 그대로');
+  await btn(g, '여기까지만 내기').click(); await g.waitForSelector('.mine'); ok(rowsH().length === 2, '두 칸만 냄');
+  await g.waitForTimeout(500); const doneH = () => Object.values(be.sheets).flatMap(x => x.rows).filter(r => r.includes('역사수업_공략집') && r.map(String).includes(H.sid)); ok(doneH().length === 1 && JSON.stringify(doneH()).includes('공략 2칸을 남겼어요'), '완료 기록 한 줄');
+  await btn(g, '공략 더 쓰기').click(); await g.waitForSelector('.slots'); ok(/쓰던 글이 있어요/.test(await text(g)), '안 낸 칸의 글이 남음');
+  for (const i of [2, 3, 4, 5]) await g.locator('.slot').nth(i).click(); await btn(g, '고른 4칸 쓰러 가기').click(); await g.waitForSelector('.write'); ok(await g.inputValue('#f-how') === '아직 쓰는 중이에요', '쓰던 글을 이어 씀');
+  for (let i = 0; i < 4; i++) { await fillAll(g); await btn(g, i < 3 ? '다음 칸 쓰기' : '공략 내기').click(); await g.waitForTimeout(100); }
+  await g.waitForFunction(() => document.querySelectorAll('.mine').length === 6); ok(rowsH().length === 6 && await btn(g, '공략 더 쓰기').count() === 0 && doneH().length === 1, '여섯 칸을 다 내고 완료 기록은 그대로 한 줄');
+  ok(!g.errs.length, '여러 칸 콘솔 오류 없음 ' + g.errs.join('|'));
+  const J = student('20374', '하하호'); g = await open('tabletL', J, url(J)); await btn(g, '공략 쓰기').click(); await g.waitForSelector('.slots'); await g.fill('#nick', '여섯칸'); for (let i = 0; i < 6; i++) await g.locator('.slot').nth(i).click(); await shot(g, '17_여섯칸_태블릿', true);
+  await btn(g, '고른 6칸 쓰러 가기').click(); for (let i = 0; i < 6; i++) { await g.waitForSelector('.write'); await fillAll(g); if (i === 2) await shot(g, '18_세번째_태블릿', true); await btn(g, i < 5 ? '다음 칸 쓰기' : '공략 내기').click(); await g.waitForTimeout(100); }
+  await g.waitForSelector('.mine'); ok(guideRows().filter(r => String(r[2]) === J.sid).length === 6, '처음부터 여섯 칸을 한 번에 냄');
 
   await browser.close(); server.close();
   console.log(bad ? 'FAIL ' + bad : '모두 통과'); process.exit(bad ? 1 : 0);
