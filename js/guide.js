@@ -241,7 +241,7 @@
     }
     sync();
     paint(book_('intro', btn('back', '← 표지', () => go('home')), null,
-      open_('', '', first ? '공략을 쓸 칸을 두 개 이상 골라요' : '더 쓸 칸을 골라요'),
+      open_('', '', first ? '두 칸 이상 골라요' : '더 쓸 칸을 골라요'),
       el('div', { class: 'nick' }, el('label', { for: 'nick' }, '닉네임'), nick, el('p', { class: 'help', id: 'nickHelp' }, '후배에게는 닉네임과 학년만 보여요. 내 이름, 친구 이름, 학번은 쓰지 말아 주세요.'), el('p', { class: 'err', id: 'nickErr', role: 'alert' })),
       el('div', { class: 'slots' }, cards),
       el('div', { class: 'acts stick' }, next)));
