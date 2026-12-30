@@ -1,4 +1,4 @@
-/* 역사 수업 돌아보기 설문(survey.html) 시험(v215). 진짜 클릭으로 처음부터 제출까지. 서버는 설문 폴더의 Code.gs를 메모리 시트에 올려 쓴다(구글로 아무것도 안 보냄).
+/* 역사 수업 돌아보기 설문(survey.html) 시험(v216). 진짜 클릭으로 처음부터 제출까지. 서버는 설문 폴더의 Code.gs를 메모리 시트에 올려 쓴다(구글로 아무것도 안 보냄).
  * 사용: node tests/webapp-testing/survey_check.js <출력 폴더> <Code.gs가 있는 폴더>   (playwright가 다른 곳에 있으면 PW_MODULE=<경로>) */
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const pw = (() => { for (const c of [process.env.PW_MODULE, 'playwright', 'C:/Users/user/AppData/Local/npm-cache/_npx/e41f203b7505f1fb/node_modules/playwright'].filter(Boolean)) { try { return require(c); } catch (e) { /* 다음 */ } } console.error('playwright를 못 찾았어요'); process.exit(1); })();

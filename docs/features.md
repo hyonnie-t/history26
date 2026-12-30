@@ -364,5 +364,5 @@ v151: «② 확정한 모둠»의 «↩️ 확정 취소»(백엔드 `groupCance
 - 시즌 = 학년도(3월 시작). 새 학년에는 `STAGES`(수업 목록)를 바꾼다. 3-1~3-4는 쓰기 없음(`GuideData.canWrite`, 백엔드 `classOwnerOf_`).
 - 커리큘럼 활동 id는 `역사수업_공략집`. 점검: `tests/webapp-testing/guide_check.js`.
 
-## 역사 수업 돌아보기 설문 (v215)
+## 역사 수업 돌아보기 설문 (v216)
 `survey.html` 한 파일. 포털 로그인과 이어지지 않고 학생이 학번·이름을 직접 쓴다. 저장은 설문 전용 Apps Script(`?s=<배포 ID>`)의 `doPost` `{action:'past'|'submit'}`. 같은 학번은 한 줄에 덮어쓴다. 쓰던 답은 `sessionStorage` `history-survey-2026-2`.
